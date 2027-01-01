@@ -1,0 +1,11 @@
+# Build outputs
+/dist/
+*.exe
+
+# Local user settings (generated next to the exe)
+settings.ini
+clock_settings.ini
+
+# Logs and temp files
+*.log
+*.tmp
