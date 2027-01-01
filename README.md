@@ -1,29 +1,43 @@
 # FrostDock — Mac 风格磨砂 Dock 与时钟桌面小组件
 
+![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.x-512BD4?logo=dotnet&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D4?logo=windows&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green)
+
+[中文](#中文) · [English](#english)
+
+---
+
+## 中文
+
 纯原生 C# WinForms（零第三方 NuGet 依赖）实现的 Windows 11 Mac 风格桌面增强套件，包含：
 
 1. **FrostDock**：底部圆角磨砂悬浮 Dock（自带工具箱）。
 2. **ClockWidget**：桌面磨砂时钟小组件（模拟表盘 / 数字时钟双模式）。
 
-## 特性
+### 直接下载运行
 
-### FrostDock
+不想自己编译的话，直接前往 [Releases](https://github.com/maoxian3824/frost-dock/releases/latest) 下载最新压缩包（内含 `FrostDock.exe` 和 `ClockWidget.exe`），解压后双击两个程序即可运行（Windows 自带 .NET Framework 4.x，无需额外安装依赖）。程序未做代码签名，若遇 SmartScreen 提示请点击 **“更多信息” → “仍要运行”**。
+
+### 特性
+
+#### FrostDock
 - **真磨砂 + 完美圆角**：逐像素 Alpha 分层窗口（`UpdateLayeredWindow`）+ 背景软件模糊 + 半透明叠色，四角透明不方框。
-- **平滑放大动画**：鼠标悬停图标底部固定、向上平滑放大；支持启动/点击弹跳动画，不遮挡不裁切。
+- **平滑放大动画**：鼠标悬停图标底部固定、向上平滑放大；点击图标立即弹跳，动画不等待程序启动。
 - **原生高清图标**：优先提取系统 EXE/DLL 原生图标与商店应用的无底板高清 PNG（`AppList.targetsize-256_altform-unplated.png`），自动裁剪透明边距并居中。
-- **实时运行指示**：显示运行状态小圆点，点击应用图标立即起跳并在后台线程启动程序（动画不等待进程启动）。
-- **工具箱**：固定区右侧橙色工具箱图标，弹出磨砂工具面板，内置 8 个常用系统工具（屏幕截图、任务管理器、控制面板、设备管理器、系统信息、下载目录、临时目录、画图工具），点击面板外部或再次点击图标即可关闭。
+- **运行状态指示**：显示运行状态小圆点，区分已打开应用。
+- **工具箱**：固定区右侧橙色工具箱图标，弹出磨砂工具面板，内置 8 个常用系统工具（屏幕截图、任务管理器、控制面板、设备管理器、系统信息、下载目录、临时目录、画图工具），全部使用真实系统图标；点击面板外部或再次点击图标即可关闭。
 - **主题跟随系统**：支持跟随系统深浅主题（1 秒内自动切换），也可手动指定浅色/深色。
 - **屏幕自适应**：适配屏幕 DPI 缩放、分辨率和工作区变化，窄屏自动等比收缩。
 - **游戏与全屏保护**：检测到全屏/无边框全屏游戏或应用时自动隐藏，退出全屏自动恢复（可右键开启“最大化窗口时自动隐藏”）。
 
-### ClockWidget
+#### ClockWidget
 - **双模式**：模拟表盘（橙色平滑扫秒秒针）与数字时钟（大号时间 + 秒数 + 日期星期）一键切换。
 - **磨砂圆角卡片**：与 Dock 一致的逐像素透明圆角与背景模糊。
 - **自由拖动与记忆**：左键按住拖动位置，松手自动保存；右键菜单可切换样式、主题、置顶、移回右上角。
 - **DPI 自适应与全屏隐藏**：高 DPI 缩放下清晰不发虚，同样支持全屏游戏时自动隐藏。
 
-## 快捷键与操作
+### 快捷键与操作
 
 | 操作 | 功能 |
 | --- | --- |
@@ -31,9 +45,9 @@
 | 左键点击 Dock 图标 | 启动应用或切换已打开窗口，图标立即弹跳 |
 | 右键点击 Dock 空白处 | 主题切换（跟随系统 / 浅色 / 深色）、打开工具箱、最大化自动隐藏开关、退出 Dock |
 | 左键拖动时钟卡片 | 移动时钟位置（自动保存） |
-| 右键点击时钟卡片 | 切换模拟/数字、主题、置顶、最大化和热键提示、移回右上角、退出时钟 |
+| 右键点击时钟卡片 | 切换模拟/数字、主题、置顶、最大化自动隐藏、热键提示、移回右上角、退出时钟 |
 
-## 编译与运行
+### 编译与运行
 
 无需安装 Visual Studio 或任何 NuGet 包，系统自带的 .NET Framework 4.x 编译器即可编译：
 
@@ -43,7 +57,7 @@
    - `dist/ClockWidget.exe`
 3. 直接双击运行这两个 exe（建议同时运行，以获得完整桌面体验）。
 
-## 开机自启
+### 开机自启
 
 程序不写死自启。如需开机自动启动，可将两个 exe 的完整路径加入当前用户启动项：
 
@@ -54,7 +68,7 @@ reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v FrostClockWidget
 
 如需取消自启，删除上述两个注册表值即可。
 
-## 配置文件
+### 配置文件
 
 配置文件保存在各自 exe 所在目录（UTF-8 编码）：
 
@@ -63,7 +77,7 @@ reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v FrostClockWidget
 
 > 注意：Dock 默认置顶显示，且未开启截图排除，因此截图、录屏与远程桌面画面都能正常拍到；磨砂模糊通过软件模糊缓存实现。
 
-## 项目结构
+### 项目结构与运行环境
 
 ```text
 frost-dock/
@@ -74,7 +88,88 @@ frost-dock/
 └─ README.md
 ```
 
-## 运行环境
-
 - Windows 10 / Windows 11（推荐 Windows 11，视觉与商店图标路径针对 Win11 优化）
 - .NET Framework 4.x（Windows 自带）
+
+---
+
+## English
+
+A lightweight, pure C# WinForms (zero NuGet dependencies) desktop enhancement suite for Windows 10/11 with a Mac-style frosted glass Dock and a matching clock widget:
+
+1. **FrostDock**: bottom rounded frosted-glass floating Dock with a built-in utility toolbox.
+2. **ClockWidget**: draggable frosted-glass desktop clock with analog and digital modes.
+
+### Download & Run (Prebuilt)
+
+Grab the latest archive from [Releases](https://github.com/maoxian3824/frost-dock/releases/latest) (contains `FrostDock.exe` and `ClockWidget.exe`) and run both executables after extracting. No extra runtime installation is required (uses the built-in Windows .NET Framework 4.x). The binaries are not code-signed, so if Windows SmartScreen appears, click **More info → Run anyway**.
+
+### Features
+
+#### FrostDock
+- **True frosted glass & real rounded corners**: per-pixel alpha layered window (`UpdateLayeredWindow`) with software background blur and a translucent tint; corners stay transparent, never square.
+- **Smooth magnification**: icons scale upward from a fixed bottom baseline on hover; clicking triggers an immediate bounce animation that does not wait for the app to launch.
+- **Original native icons**: extracts high-resolution icons from EXE/DLL resources and unplated store-app PNGs (`AppList.targetsize-256_altform-unplated.png`), trims transparent margins, and centers them evenly.
+- **Running indicators**: small dot under running apps to distinguish active windows.
+- **Toolbox**: orange toolbox icon on the pinned side opens a frosted popup with 8 handy system tools (Screen Capture, Task Manager, Control Panel, Device Manager, System Information, Downloads, Temp, Paint), each using real Windows icons. Click outside the panel or click the toolbox icon again to close it.
+- **System theme sync**: follows Windows light/dark theme automatically (switches within 1 second) or can be set manually.
+- **Screen & DPI adaptive**: adapts to DPI scaling, resolution, and working-area changes; scales down proportionally on narrow screens.
+- **Fullscreen game friendly**: auto-hides when a fullscreen or borderless-fullscreen app/game is in the foreground and restores when leaving fullscreen (optional "hide on maximized window" toggle in right-click menu).
+
+#### ClockWidget
+- **Two styles**: analog dial with smooth orange sweep second hand, or digital clock with large HH:mm, seconds, and date/weekday.
+- **Matching frosted card**: same per-pixel transparent rounded card and software blur as the Dock.
+- **Drag & remember**: drag with left mouse button to move; position saves automatically on release. Right-click menu switches style, theme, topmost, or moves back to top-right corner.
+- **DPI aware & fullscreen auto-hide**: sharp at high DPI scaling and auto-hides in fullscreen apps just like the Dock.
+
+### Shortcuts & Controls
+
+| Action | Function |
+| --- | --- |
+| `Ctrl + Alt + D` | **Toggle visibility of BOTH the Dock and Clock widget** |
+| Left-click Dock icon | Launch app or focus/minimize open window; icon bounces instantly |
+| Right-click Dock background | Theme (Auto / Light / Dark), open Toolbox, hide-on-maximized toggle, quit Dock |
+| Left-drag clock card | Move clock position (saved automatically) |
+| Right-click clock card | Switch analog/digital, theme, topmost, hide-on-maximized, move to top-right, quit |
+
+### Build from Source
+
+No Visual Studio or NuGet packages required — uses the .NET Framework 4.x C# compiler bundled with Windows:
+
+1. Run `build.bat` in the repository root.
+2. Output is written to `dist/` (`FrostDock.exe` and `ClockWidget.exe`).
+3. Double-click both executables to start the desktop experience.
+
+### Startup at Login
+
+The apps do not write to the registry automatically. To enable auto-start at logon for your user account:
+
+```bat
+reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v FrostDock /t REG_SZ /d "\"C:\YourPath\FrostDock.exe\"" /f
+reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v FrostClockWidget /t REG_SZ /d "\"C:\YourPath\ClockWidget.exe\"" /f
+```
+
+Delete those two registry values to disable auto-start.
+
+### Configuration Files
+
+Settings are stored next to each executable in UTF-8 INI files:
+
+- `settings.ini` (Dock): `themeMode`, `baseSize`, `spacing`, `sepSlot`, `cornerRadius`, `bottomGap`, `hidemax`.
+- `clock_settings.ini` (Clock): `x`, `y`, `style`, `themeMode`, `topmost`, `hidemax`.
+
+> Note: The Dock is topmost by default and does **not** exclude itself from screen capture, so screenshots, recordings, and remote desktop sessions can see it normally.
+
+### Project Structure & Requirements
+
+```text
+frost-dock/
+├─ src/
+│  ├─ FrostDock.cs       # Dock + Toolbox source
+│  └─ ClockWidget.cs     # Clock widget source
+├─ build.bat             # One-click build script
+└─ README.md
+```
+
+- Windows 10 / Windows 11 (Windows 11 recommended; visuals and store icon paths are tuned for Win11)
+- .NET Framework 4.x (included with Windows)
