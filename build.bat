@@ -12,7 +12,9 @@ set "OUT=%ROOT%dist"
 if not exist "%OUT%" mkdir "%OUT%"
 
 echo [1/2] Compiling FrostDock.exe ...
-"%CSC%" /target:winexe /nologo /optimize /reference:System.dll,System.Drawing.dll,System.Windows.Forms.dll /out:"%OUT%\FrostDock.exe" "%ROOT%src\FrostDock.cs"
+set "ICONARG="
+if exist "%ROOT%assets\FrostDock.ico" set "ICONARG=/win32icon:"%ROOT%assets\FrostDock.ico""
+"%CSC%" /target:winexe /nologo /optimize %ICONARG% /reference:System.dll,System.Drawing.dll,System.Windows.Forms.dll /out:"%OUT%\FrostDock.exe" "%ROOT%src\FrostDock.cs"
 if errorlevel 1 exit /b 1
 
 echo [2/2] Compiling ClockWidget.exe ...

@@ -5,6 +5,8 @@
 # Local user settings (generated next to the exe)
 settings.ini
 clock_settings.ini
+pinned_apps.ini
+removed_pins.ini
 
 # Logs and temp files
 *.log

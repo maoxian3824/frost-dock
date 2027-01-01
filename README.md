@@ -47,6 +47,13 @@
 | 左键拖动时钟卡片 | 移动时钟位置（自动保存） |
 | 右键点击时钟卡片 | 切换模拟/数字、主题、置顶、最大化自动隐藏、热键提示、移回右上角、退出时钟 |
 
+### 自定义固定图标（v1.2.0-preview 新增）
+
+- **添加固定**：把 `.exe` 或 `.lnk` 快捷方式直接拖到 Dock 上松手；或右键 Dock → “添加固定图标…” 选择程序（可多选）；或右键竖线后的运行窗口图标 → “固定到 Dock”。
+- **取消固定**：右键任意非工具箱的固定图标 → “取消固定此图标”（内置图标删掉后重启也不会恢复，工具箱不可删）。
+- **一键还原**：右键菜单里的“恢复默认固定图标”可随时恢复初始布局。
+- **持久化与命令行**：自定义固定项和移除记录分别保存在 exe 同目录的 `pinned_apps.ini`、`removed_pins.ini`；也支持 `FrostDock.exe --pin "程序路径"` 命令行参数将应用固定到正在运行的 Dock（不重复启动新实例）。
+
 ### 编译与运行
 
 无需安装 Visual Studio 或任何 NuGet 包，系统自带的 .NET Framework 4.x 编译器即可编译：
@@ -131,6 +138,13 @@ Grab the latest archive from [Releases](https://github.com/maoxian3824/frost-doc
 | Right-click Dock background | Theme (Auto / Light / Dark), open Toolbox, hide-on-maximized toggle, quit Dock |
 | Left-drag clock card | Move clock position (saved automatically) |
 | Right-click clock card | Switch analog/digital, theme, topmost, hide-on-maximized, move to top-right, quit |
+
+### Custom Pinned Icons (New in v1.2.0-preview)
+
+- **Pin**: Drag & drop any `.exe` or `.lnk` shortcut onto the Dock; or right-click the Dock and choose “添加固定图标…” to pick executables/shortcuts; or right-click a running unpinned icon after the separator and choose “固定到 Dock”.
+- **Unpin**: Right-click any pinned icon (except the Toolbox) and choose “取消固定此图标”. Removed built-in icons stay removed across restarts.
+- **Restore defaults**: Choose “恢复默认固定图标” from the Dock right-click menu anytime.
+- **Persistence & CLI**: Custom pins and removed entries are saved in `pinned_apps.ini` and `removed_pins.ini` next to the executable. You can also run `FrostDock.exe --pin "<path>"` to pin an app into an already running Dock without spawning a second instance.
 
 ### Build from Source
 

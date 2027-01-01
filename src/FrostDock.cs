@@ -40,6 +40,7 @@ public static class M32
     [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder exeName, ref int size);
+    [StructLayout(LayoutKind.Sequential)] public struct CopyDataStruct { public IntPtr dwData; public int cbData; public IntPtr lpData; }
     [StructLayout(LayoutKind.Sequential)] public struct RCRECT { public int L, T, R, B; }
     [StructLayout(LayoutKind.Sequential)] public struct MONINFO { public int cb; public RCRECT rMon, rWork; public uint flags; }
 }
@@ -684,6 +685,11 @@ public class FrostDockForm : Form
     private bool hiddenByFullScreen = false;
     private bool manualHidden = false;
     private bool hideOnMaximized = false;
+    private DockEntry pinMenuTarget;
+    private ToolStripMenuItem unpinCustomMenu;
+    private ToolStripMenuItem pinWinMenuItem;
+    private HashSet<string> customPinnedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> removedPinKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private Timer fsTimer;
 
     public FrostDockForm()
@@ -695,6 +701,7 @@ public class FrostDockForm : Form
         Font = new Font("Microsoft YaHei UI", 9f);
         Width = 600;
         Height = 96;
+        Text = "FrostDock";
 
         LoadSettings();
         BaseSize = rawBaseSize;
@@ -724,6 +731,7 @@ public class FrostDockForm : Form
             mAuto.Checked = (themeMode == 0);
             mLight.Checked = (themeMode == 1);
             mDark.Checked = (themeMode == 2);
+            if (unpinCustomMenu != null) unpinCustomMenu.Visible = pinMenuTarget != null && pinMenuTarget.Pinned != null && pinMenuTarget.Pinned.Command != "__toolbox__";
         };
         barMenu.Items.Add("打开工具箱", null, delegate { ToggleToolbox(); });
         ToolStripMenuItem hidemaxMenu = new ToolStripMenuItem("最大化窗口时自动隐藏");
@@ -732,11 +740,40 @@ public class FrostDockForm : Form
         barMenu.Items.Add(hidemaxMenu);
         barMenu.Items.Add("一键显示/隐藏（Ctrl+Alt+D）", null, delegate { ToggleAllByHotkey(); });
         barMenu.Items.Add(new ToolStripSeparator());
+        barMenu.Items.Add("添加固定图标…", null, delegate { ShowAddPinnedDialog(); });
+        unpinCustomMenu = new ToolStripMenuItem("取消固定此图标");
+        unpinCustomMenu.Click += delegate { if (pinMenuTarget != null && pinMenuTarget.Pinned != null) RemovePinnedIcon(pinMenuTarget.Pinned); };
+        barMenu.Items.Add(unpinCustomMenu);
+        barMenu.Items.Add("恢复默认固定图标", null, delegate { ResetDefaultPinned(); });
         barMenu.Items.Add("退出 Dock", null, delegate { Close(); });
 
         winMenu.Items.Add("切换到该窗口", null, delegate { FocusWindow(menuWinHwnd); });
         winMenu.Items.Add("最小化", null, delegate { if (menuWinHwnd != IntPtr.Zero) M32.ShowWindow(menuWinHwnd, 6); });
         winMenu.Items.Add("关闭窗口", null, delegate { if (menuWinHwnd != IntPtr.Zero) M32.PostMessage(menuWinHwnd, 0x0010, IntPtr.Zero, IntPtr.Zero); });
+        winMenu.Items.Add(new ToolStripSeparator());
+        pinWinMenuItem = new ToolStripMenuItem("固定到 Dock");
+        pinWinMenuItem.Click += delegate { if (menuWinHwnd != IntPtr.Zero) PinWindow(menuWinHwnd); };
+        winMenu.Items.Add(pinWinMenuItem);
+        winMenu.Opening += delegate { pinWinMenuItem.Enabled = menuWinHwnd != IntPtr.Zero && !IsWindowAlreadyPinned(menuWinHwnd); };
+
+        AllowDrop = true;
+        DragEnter += delegate(object s, DragEventArgs e)
+        {
+            e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        };
+        DragDrop += delegate(object s, DragEventArgs e)
+        {
+            string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (files == null) return;
+            bool changed = false;
+            foreach (string f in files)
+            {
+                string ext = Path.GetExtension(f) ?? "";
+                if (ext.Equals(".exe", StringComparison.OrdinalIgnoreCase) || ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase))
+                    if (AddCustomPinned(f)) changed = true;
+            }
+            if (changed) RefreshAfterPinnedChange();
+        };
 
         tickTimer = new System.Windows.Forms.Timer();
         tickTimer.Interval = 16;
@@ -833,6 +870,21 @@ public class FrostDockForm : Form
             ToggleAllByHotkey();
             return;
         }
+        if (m.Msg == 0x004A) // WM_COPYDATA
+        {
+            try
+            {
+                M32.CopyDataStruct cds = (M32.CopyDataStruct)Marshal.PtrToStructure(m.LParam, typeof(M32.CopyDataStruct));
+                string payload = Marshal.PtrToStringUni(cds.lpData);
+                if (!string.IsNullOrEmpty(payload) && payload.StartsWith("pin:", StringComparison.Ordinal))
+                {
+                    PinExternalFile(payload.Substring(4));
+                    RenderAndPush(true);
+                }
+            }
+            catch { }
+            return;
+        }
         base.WndProc(ref m);
     }
 
@@ -888,6 +940,8 @@ public class FrostDockForm : Form
 
     private void BuildPinned()
     {
+        pinned.Clear();
+        LoadRemovedPins();
         string windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         string edgeExe = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
         if (!System.IO.File.Exists(edgeExe))
@@ -903,7 +957,9 @@ public class FrostDockForm : Form
         pinned.Add(new MacAppItem { Name = "终端", Command = "wt.exe", ProcessName = "WindowsTerminal", AlwaysNewWindow = false, Icon = LoadAppxIcon("Microsoft.WindowsTerminal_*", new string[] { "*targetsize-256_altform-unplated.png", "*Square44x44Logo.targetsize-256.png", "*Square150x150Logo.scale-200.png" }, Path.Combine(windir, @"System32\cmd.exe")) });
         pinned.Add(new MacAppItem { Name = "应用商店", Command = "ms-windows-store:", ProcessName = "WinStore.App", AlwaysNewWindow = true, Icon = LoadAppxIcon("Microsoft.WindowsStore_*", new string[] { "*AppList.targetsize-256_altform-unplated.png", "*Square150x150Logo.scale-200.png" }, null) });
         pinned.Add(new MacAppItem { Name = "系统设置", Command = "ms-settings:", ProcessName = "SystemSettings", AlwaysNewWindow = false, Icon = LoadExeIcon(Path.Combine(windir, @"ImmersiveControlPanel\SystemSettings.exe")) });
+        LoadCustomPinnedFromDisk();
         pinned.Add(new MacAppItem { Name = "工具箱", Command = "__toolbox__", ProcessName = "__toolbox__", AlwaysNewWindow = true, Icon = MacIconFactory.Toolbox() });
+        ApplyRemovedPins();
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -1277,6 +1333,7 @@ public class FrostDockForm : Form
         if (e.Button == MouseButtons.Right)
         {
             DockEntry hit = HitTest(e.Location);
+            pinMenuTarget = (hit != null && hit.Pinned != null) ? hit : null;
             if (hit != null && hit.Hwnd != IntPtr.Zero)
             {
                 menuWinHwnd = hit.Hwnd;
@@ -1324,6 +1381,231 @@ public class FrostDockForm : Form
     {
         foreach (DockEntry d in entries)
             if (d.IsToolbox) { d.IsRunning = state; break; }
+    }
+
+    private string PinnedFilePath
+    {
+        get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "pinned_apps.ini"); }
+    }
+
+    private bool IsCustomPinned(MacAppItem app)
+    {
+        return app != null && app.Command != null && customPinnedKeys.Contains(app.Command);
+    }
+
+    private static string ResolveShortcut(string lnkPath)
+    {
+        try
+        {
+            Type t = Type.GetTypeFromProgID("WScript.Shell");
+            if (t == null) return null;
+            object shell = Activator.CreateInstance(t);
+            object sc = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+            if (sc != null)
+            {
+                object tp = sc.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, sc, null);
+                string s = tp as string;
+                if (!string.IsNullOrEmpty(s) && File.Exists(s)) return s;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private void LoadCustomPinnedFromDisk()
+    {
+        try
+        {
+            if (!File.Exists(PinnedFilePath)) return;
+            foreach (string line in File.ReadAllLines(PinnedFilePath, Encoding.UTF8))
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                string[] parts = line.Split(new char[] { '\t' }, 2);
+                string path = parts[0].Trim();
+                string name = parts.Length > 1 ? parts[1].Trim() : null;
+                if (path.Length > 0) AddCustomPinned(path, name);
+            }
+        }
+        catch { }
+    }
+
+    private void SaveCustomPinned()
+    {
+        try
+        {
+            List<string> lines = new List<string>();
+            foreach (MacAppItem app in pinned)
+                if (IsCustomPinned(app)) lines.Add(app.Command + "\t" + app.Name);
+            File.WriteAllLines(PinnedFilePath, lines.ToArray(), Encoding.UTF8);
+        }
+        catch { }
+    }
+
+    private bool AddCustomPinned(string rawPath) { return AddCustomPinned(rawPath, null); }
+
+    private bool AddCustomPinned(string rawPath, string customName)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath)) return false;
+        string full = rawPath.Trim().Trim('"');
+        if (string.Equals(full, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase)) return false;
+
+        string exeTarget = null;
+        if (full.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+        {
+            exeTarget = ResolveShortcut(full);
+            if (!string.IsNullOrEmpty(exeTarget)) full = exeTarget;
+        }
+        if (!File.Exists(full)) return false;
+
+        string procName = Path.GetFileNameWithoutExtension(full);
+        foreach (MacAppItem a in pinned)
+        {
+            if (a.Command == "__toolbox__") continue;
+            if (string.Equals(a.Command, full, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!string.IsNullOrEmpty(procName) && string.Equals(a.ProcessName, procName, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+
+        string name = customName;
+        if (string.IsNullOrEmpty(name))
+        {
+            try
+            {
+                FileVersionInfo vi = FileVersionInfo.GetVersionInfo(full);
+                if (vi != null && !string.IsNullOrEmpty(vi.FileDescription)) name = vi.FileDescription.Trim();
+            }
+            catch { }
+        }
+        if (string.IsNullOrEmpty(name)) name = procName;
+
+        Bitmap ic = LoadExeIcon(full);
+        MacAppItem item = new MacAppItem { Name = name, Command = full, ProcessName = procName, AlwaysNewWindow = false, Icon = ic };
+        int tbIdx = pinned.FindIndex(a => a.Command == "__toolbox__");
+        if (tbIdx >= 0) pinned.Insert(tbIdx, item); else pinned.Add(item);
+        customPinnedKeys.Add(full);
+        return true;
+    }
+
+    private string RemovedPinsFilePath
+    {
+        get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "removed_pins.ini"); }
+    }
+
+    private void LoadRemovedPins()
+    {
+        removedPinKeys.Clear();
+        try
+        {
+            if (!File.Exists(RemovedPinsFilePath)) return;
+            foreach (string line in File.ReadAllLines(RemovedPinsFilePath, Encoding.UTF8))
+            {
+                string k = line.Trim();
+                if (k.Length > 0) removedPinKeys.Add(k);
+            }
+        }
+        catch { }
+    }
+
+    private void SaveRemovedPins()
+    {
+        try { File.WriteAllLines(RemovedPinsFilePath, new List<string>(removedPinKeys).ToArray(), Encoding.UTF8); }
+        catch { }
+    }
+
+    private void ApplyRemovedPins()
+    {
+        if (removedPinKeys.Count == 0) return;
+        for (int i = pinned.Count - 1; i >= 0; i--)
+        {
+            MacAppItem a = pinned[i];
+            if (a.Command != "__toolbox__" && removedPinKeys.Contains(a.Command))
+            {
+                customPinnedKeys.Remove(a.Command);
+                pinned.RemoveAt(i);
+            }
+        }
+    }
+
+    private void RemovePinnedIcon(MacAppItem app)
+    {
+        if (app == null || app.Command == "__toolbox__") return;
+        customPinnedKeys.Remove(app.Command);
+        removedPinKeys.Add(app.Command);
+        pinned.Remove(app);
+        RefreshAfterPinnedChange();
+    }
+
+    private void ResetDefaultPinned()
+    {
+        customPinnedKeys.Clear();
+        removedPinKeys.Clear();
+        SaveCustomPinned();
+        SaveRemovedPins();
+        BuildPinned();
+        RefreshAfterPinnedChange();
+    }
+
+    private void RefreshAfterPinnedChange()
+    {
+        SaveCustomPinned();
+        SaveRemovedPins();
+        LoadInitialEntries();
+        SyncWindows(true);
+        AdaptToScreen();
+        LayoutEntries();
+        RenderAndPush(true);
+    }
+
+    public void PinExternalFile(string path)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(path) && AddCustomPinned(path))
+            {
+                RefreshAfterPinnedChange();
+                foreach (DockEntry de in entries)
+                {
+                    if (de.Pinned != null && IsCustomPinned(de.Pinned) && path.IndexOf(de.Pinned.ProcessName, StringComparison.OrdinalIgnoreCase) >= 0)
+                        de.BounceTime = 0.0001f;
+                }
+                RenderAndPush(false);
+            }
+        }
+        catch { }
+    }
+
+    private void ShowAddPinnedDialog()
+    {
+        using (OpenFileDialog ofd = new OpenFileDialog())
+        {
+            ofd.Title = "选择要固定到 Dock 的应用";
+            ofd.Filter = "应用程序与快捷方式 (*.exe;*.lnk)|*.exe;*.lnk|所有文件 (*.*)|*.*";
+            ofd.Multiselect = true;
+            if (ofd.ShowDialog(this) != DialogResult.OK) return;
+            bool changed = false;
+            foreach (string f in ofd.FileNames) if (AddCustomPinned(f)) changed = true;
+            if (changed) RefreshAfterPinnedChange();
+        }
+    }
+
+    private bool IsWindowAlreadyPinned(IntPtr hWnd)
+    {
+        uint pid; M32.GetWindowThreadProcessId(hWnd, out pid);
+        string exePath = GetWindowExePath(hWnd, pid);
+        string pName = !string.IsNullOrEmpty(exePath) ? Path.GetFileNameWithoutExtension(exePath) : null;
+        foreach (MacAppItem a in pinned)
+        {
+            if (a.Command == "__toolbox__") continue;
+            if (!string.IsNullOrEmpty(exePath) && string.Equals(a.Command, exePath, StringComparison.OrdinalIgnoreCase)) return true;
+            if (!string.IsNullOrEmpty(pName) && string.Equals(a.ProcessName, pName, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    private void PinWindow(IntPtr hWnd)
+    {
+        uint pid; M32.GetWindowThreadProcessId(hWnd, out pid);
+        string exePath = GetWindowExePath(hWnd, pid);
+        if (!string.IsNullOrEmpty(exePath) && AddCustomPinned(exePath)) RefreshAfterPinnedChange();
     }
 
     private void ClickPinned(DockEntry entry)
@@ -1965,9 +2247,50 @@ public class FrostDockForm : Form
         base.OnFormClosing(e);
     }
 
-    [STAThread]
-    public static void Main()
+    private static void AppendPinToIniFallback(string target)
     {
+        try
+        {
+            string ini = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "pinned_apps.ini");
+            List<string> lines = File.Exists(ini) ? new List<string>(File.ReadAllLines(ini, Encoding.UTF8)) : new List<string>();
+            string prefix = target + "\t";
+            foreach (string l in lines) if (l.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return;
+            lines.Add(target + "\t" + Path.GetFileNameWithoutExtension(target));
+            File.WriteAllLines(ini, lines.ToArray(), Encoding.UTF8);
+        }
+        catch { }
+    }
+
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        if (args != null && args.Length >= 2 && string.Equals(args[0], "--pin", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(args[1]))
+        {
+            string target = args[1];
+            IntPtr h = M32.FindWindow(null, "FrostDock");
+            if (h != IntPtr.Zero)
+            {
+                byte[] bytes = Encoding.Unicode.GetBytes("pin:" + target + "\0");
+                IntPtr pMem = Marshal.AllocHGlobal(bytes.Length);
+                IntPtr pCds = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(M32.CopyDataStruct)));
+                try
+                {
+                    Marshal.Copy(bytes, 0, pMem, bytes.Length);
+                    M32.CopyDataStruct cds = new M32.CopyDataStruct { dwData = new IntPtr(1), cbData = bytes.Length, lpData = pMem };
+                    Marshal.StructureToPtr(cds, pCds, false);
+                    IntPtr res;
+                    M32.SendMessageTimeout(h, 0x004A, IntPtr.Zero, pCds, 0x0002, 5000, out res);
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(pMem);
+                    Marshal.FreeHGlobal(pCds);
+                }
+                return;
+            }
+            AppendPinToIniFallback(target);
+            return;
+        }
         M32.SetProcessDPIAware();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
