@@ -36,6 +36,10 @@ public static class M32
     [DllImport("user32.dll")] public static extern IntPtr FindWindow(string cls, string title);
     [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
+    [DllImport("user32.dll", EntryPoint = "GetClassLongPtr")] public static extern IntPtr GetClassLongPtr(IntPtr h, int idx);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder exeName, ref int size);
     [StructLayout(LayoutKind.Sequential)] public struct RCRECT { public int L, T, R, B; }
     [StructLayout(LayoutKind.Sequential)] public struct MONINFO { public int cb; public RCRECT rMon, rWork; public uint flags; }
 }
@@ -913,7 +917,7 @@ public class FrostDockForm : Form
         {
             IntPtr[] handles = new IntPtr[1];
             int[] ids = new int[1];
-            uint cnt = PrivateExtractIcons(dllPath, -Math.Abs(iconIndex), 64, 64, handles, ids, 1, 0);
+            uint cnt = PrivateExtractIcons(dllPath, -Math.Abs(iconIndex), 256, 256, handles, ids, 1, 0);
             if (cnt > 0 && handles[0] != IntPtr.Zero)
             {
                 using (Icon ic = (Icon)Icon.FromHandle(handles[0]).Clone())
@@ -927,10 +931,37 @@ public class FrostDockForm : Form
         return LoadExeIcon(dllPath);
     }
 
+    private Bitmap ExtractLargeExeIcon(string exePath)
+    {
+        if (string.IsNullOrEmpty(exePath) || !System.IO.File.Exists(exePath)) return null;
+        try
+        {
+            IntPtr[] handles = new IntPtr[1]; int[] ids = new int[1];
+            uint cnt = PrivateExtractIcons(exePath, 0, 256, 256, handles, ids, 1, 0);
+            if (cnt > 0 && handles[0] != IntPtr.Zero)
+            {
+                using (Icon ic = (Icon)Icon.FromHandle(handles[0]).Clone())
+                {
+                    DestroyIcon(handles[0]);
+                    return ic.ToBitmap();
+                }
+            }
+        }
+        catch { }
+        return null;
+    }
+
     private Bitmap LoadExeIcon(string exePath)
     {
         try
         {
+            Bitmap big = ExtractLargeExeIcon(exePath);
+            if (big != null)
+            {
+                bool ok = IsUsableIcon(big);
+                if (ok) return NormalizeIcon(big);
+                big.Dispose();
+            }
             if (!string.IsNullOrEmpty(exePath) && System.IO.File.Exists(exePath))
             {
                 using (Icon ic = Icon.ExtractAssociatedIcon(exePath))
@@ -986,7 +1017,7 @@ public class FrostDockForm : Form
         try
         {
             IntPtr[] handles = new IntPtr[1]; int[] ids = new int[1];
-            uint cnt = PrivateExtractIcons(dllPath, index, 64, 64, handles, ids, 1, 0);
+            uint cnt = PrivateExtractIcons(dllPath, index, 256, 256, handles, ids, 1, 0);
             if (cnt > 0 && handles[0] != IntPtr.Zero)
             {
                 using (Icon ic = (Icon)Icon.FromHandle(handles[0]).Clone())
@@ -1129,24 +1160,26 @@ public class FrostDockForm : Form
                 if (!ReferenceEquals(next[i], entries[i])) { same = false; break; }
         entries = next;
 
+        bool hasUnpinnedWin = pinned.Count > 0 && entries.Count > pinned.Count;
         float bx = PadX;
         for (int i = 0; i < entries.Count; i++)
         {
             entries[i].BaseCenterX = bx + BaseSize / 2f;
             bx += BaseSize + Spacing;
-            if (i == pinned.Count - 1) bx += SepSlot - Spacing;
+            if (hasUnpinnedWin && i == pinned.Count - 1) bx += SepSlot - Spacing;
         }
         if (force || !same) { LayoutEntries(); if (IsHandleCreated && Visible) RenderAndPush(); }
     }
 
     private void LayoutEntries()
     {
+        bool hasUnpinnedWin = pinned.Count > 0 && entries.Count > pinned.Count;
         float sum = PadX * 2;
         for (int i = 0; i < entries.Count; i++)
         {
             sum += entries[i].CurSize;
             if (i < entries.Count - 1) sum += Spacing;
-            if (i == pinned.Count - 1) sum += SepSlot - Spacing;
+            if (hasUnpinnedWin && i == pinned.Count - 1) sum += SepSlot - Spacing;
         }
         int newW = (int)Math.Round(sum);
         SetWindowPos(Handle, (IntPtr)(-1), CenterLeft(newW), fixedTop, newW, Height, 0x0040); // SHOWWINDOW|NOACTIVATE
@@ -1156,7 +1189,7 @@ public class FrostDockForm : Form
         {
             entries[i].CurLeft = x;
             x += entries[i].CurSize + Spacing;
-            if (i == pinned.Count - 1) x += SepSlot - Spacing;
+            if (hasUnpinnedWin && i == pinned.Count - 1) x += SepSlot - Spacing;
         }
     }
 
@@ -1356,12 +1389,46 @@ public class FrostDockForm : Form
         }
     }
 
+    private bool WindowTreeHasPid(IntPtr h, HashSet<uint> pids, int depth)
+    {
+        if (h == IntPtr.Zero || depth > 4) return false;
+        uint pid; M32.GetWindowThreadProcessId(h, out pid);
+        if (pids.Contains(pid)) return true;
+        IntPtr child = M32.GetWindow(h, 5);
+        int guard = 0;
+        while (child != IntPtr.Zero && guard++ < 50)
+        {
+            if (WindowTreeHasPid(child, pids, depth + 1)) return true;
+            child = M32.GetWindow(child, 2);
+        }
+        return false;
+    }
+
+    private bool HasVisibleWindowForPids(HashSet<uint> pids)
+    {
+        bool found = false;
+        M32.EnumWindows(delegate(IntPtr h, IntPtr l)
+        {
+            if (!M32.IsWindowVisible(h) || h == Handle) return true;
+            if (WindowTreeHasPid(h, pids, 0)) { found = true; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
     private List<KeyValuePair<IntPtr, string>> EnumWindowsList()
     {
         List<KeyValuePair<IntPtr, string>> list = new List<KeyValuePair<IntPtr, string>>();
+        HashSet<uint> pinnedPids = new HashSet<uint>();
+        foreach (MacAppItem app in pinned)
+        {
+            if (app.Command == "__toolbox__") continue;
+            try { foreach (Process proc in Process.GetProcessesByName(app.ProcessName)) pinnedPids.Add((uint)proc.Id); } catch { }
+        }
         M32.EnumWindows(delegate(IntPtr h, IntPtr l)
         {
             if (h == Handle) return true;
+            if (pinnedPids.Count > 0 && WindowTreeHasPid(h, pinnedPids, 0)) return true;
             if (!M32.IsWindowVisible(h)) return true;
             if (M32.GetWindow(h, 4) != IntPtr.Zero) return true;
             int ex = M32.GetWindowLong(h, -20);
@@ -1374,6 +1441,8 @@ public class FrostDockForm : Form
             StringBuilder sb = new StringBuilder(len + 1);
             M32.GetWindowText(h, sb, sb.Capacity);
             string t = sb.ToString().Trim();
+            if (t == "FrostClockWidget") return true;
+            if (toolbox != null && toolbox.IsHandleCreated && h == toolbox.Handle) return true;
             if (t.Length > 0) list.Add(new KeyValuePair<IntPtr, string>(h, t));
             return true;
         }, IntPtr.Zero);
@@ -1394,52 +1463,172 @@ public class FrostDockForm : Form
     {
         try
         {
+            HashSet<uint> pids = new HashSet<uint>();
             foreach (Process proc in Process.GetProcessesByName(app.ProcessName))
+            {
                 if (proc.MainWindowHandle != IntPtr.Zero) return true;
+                pids.Add((uint)proc.Id);
+            }
+            if (pids.Count > 0 && HasVisibleWindowForPids(pids)) return true;
         }
         catch { }
         return false;
     }
 
-    private Bitmap GetWindowIconWrapped(IntPtr hWnd)
+    private bool IsUsableIcon(Bitmap b)
     {
-        Bitmap raw = null;
+        if (b == null || b.Width <= 0 || b.Height <= 0) return false;
         try
         {
-            uint pid;
-            M32.GetWindowThreadProcessId(hWnd, out pid);
-            string exePath = null;
-            try { exePath = Process.GetProcessById((int)pid).MainModule.FileName; } catch { }
-
-            // 优先尝试大尺寸图标：先从 WM_GETICON 获取，若尺寸过小（如 16x16）改用 exe 关联图标
-            IntPtr res, hIcon = IntPtr.Zero;
-            M32.SendMessageTimeout(hWnd, 0x007F, (IntPtr)1, IntPtr.Zero, 2, 100, out res);
-            hIcon = res;
-            if (hIcon != IntPtr.Zero)
+            using (Bitmap t = new Bitmap(16, 16, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
             {
-                using (Icon ic = (Icon)Icon.FromHandle(hIcon).Clone())
-                    if (ic.Width >= 32) raw = ic.ToBitmap();
-            }
-            if (raw == null && !string.IsNullOrEmpty(exePath) && System.IO.File.Exists(exePath))
-            {
-                using (Icon ic = Icon.ExtractAssociatedIcon(exePath))
-                    if (ic != null) raw = ic.ToBitmap();
-            }
-            if (raw == null && hIcon == IntPtr.Zero)
-            {
-                M32.SendMessageTimeout(hWnd, 0x007F, IntPtr.Zero, IntPtr.Zero, 2, 100, out res);
-                if (res != IntPtr.Zero)
-                    using (Icon ic = (Icon)Icon.FromHandle(res).Clone()) raw = ic.ToBitmap();
+                using (Graphics g = Graphics.FromImage(t)) { g.DrawImage(b, 0, 0, 16, 16); }
+                var bd = t.LockBits(new Rectangle(0, 0, 16, 16), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                byte[] px = new byte[bd.Stride * 16];
+                Marshal.Copy(bd.Scan0, px, 0, px.Length);
+                t.UnlockBits(bd);
+                for (int i = 3; i < px.Length; i += 4) if (px[i] > 20) return true;
             }
         }
         catch { }
-        return NormalizeIcon(raw);
+        return false;
     }
 
-    // 裁掉透明边距并按宽高比居中缩放到统一 64x64 画布，保证图标视觉大小与中心一致
+    private string GetExePathForPid(uint pid)
+    {
+        try { string p = Process.GetProcessById((int)pid).MainModule.FileName; if (!string.IsNullOrEmpty(p)) return p; } catch { }
+        IntPtr hp = M32.OpenProcess(0x1000, false, pid);
+        if (hp != IntPtr.Zero)
+        {
+            try
+            {
+                StringBuilder sb = new StringBuilder(1024);
+                int size = sb.Capacity;
+                if (M32.QueryFullProcessImageName(hp, 0, sb, ref size)) return sb.ToString();
+            }
+            catch { }
+            finally { M32.CloseHandle(hp); }
+        }
+        return null;
+    }
+
+    private string GetWindowExePath(IntPtr hWnd, uint pid)
+    {
+        string exePath = GetExePathForPid(pid);
+        if (!string.IsNullOrEmpty(exePath) && exePath.IndexOf("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) < 0)
+            return exePath;
+        IntPtr child = M32.GetWindow(hWnd, 5);
+        int guard = 0;
+        while (child != IntPtr.Zero && guard++ < 50)
+        {
+            uint cpid; M32.GetWindowThreadProcessId(child, out cpid);
+            if (cpid != pid)
+            {
+                string cp = GetExePathForPid(cpid);
+                if (!string.IsNullOrEmpty(cp) && cp.IndexOf("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) < 0) return cp;
+            }
+            child = M32.GetWindow(child, 2);
+        }
+        return exePath;
+    }
+
+    private Bitmap GetWindowIconWrapped(IntPtr hWnd)
+    {
+        Bitmap found = null;
+        try
+        {
+            uint pid; M32.GetWindowThreadProcessId(hWnd, out pid);
+            string exePath = GetWindowExePath(hWnd, pid);
+
+            List<Bitmap> wmCands = new List<Bitmap>();
+            int[] wmIconTypes = new int[] { 1, 2, 0 };
+            foreach (int wt in wmIconTypes)
+            {
+                IntPtr res;
+                M32.SendMessageTimeout(hWnd, 0x007F, (IntPtr)wt, IntPtr.Zero, 2, 100, out res);
+                if (res == IntPtr.Zero) continue;
+                try
+                {
+                    using (Icon ic = (Icon)Icon.FromHandle(res).Clone())
+                    {
+                        Bitmap b = ic.ToBitmap();
+                        if (IsUsableIcon(b)) wmCands.Add(b); else b.Dispose();
+                    }
+                }
+                catch { }
+            }
+            foreach (Bitmap b in wmCands)
+                if (b.Width >= 64) { found = b; break; }
+
+            if (found == null)
+            {
+                Bitmap big = ExtractLargeExeIcon(exePath);
+                if (big != null)
+                {
+                    if (IsUsableIcon(big)) found = big; else big.Dispose();
+                }
+            }
+
+            if (found == null)
+            {
+                foreach (Bitmap b in wmCands)
+                {
+                    if (!ReferenceEquals(b, found)) { found = b; break; }
+                }
+            }
+            foreach (Bitmap b in wmCands)
+                if (!ReferenceEquals(b, found)) b.Dispose();
+
+            if (found == null)
+            {
+                foreach (int clsIdx in new int[] { -14, -34 })
+                {
+                    IntPtr hc = IntPtr.Zero;
+                    try { hc = M32.GetClassLongPtr(hWnd, clsIdx); } catch { }
+                    if (hc == IntPtr.Zero) continue;
+                    try
+                    {
+                        using (Icon ic = (Icon)Icon.FromHandle(hc).Clone())
+                        {
+                            Bitmap b = ic.ToBitmap();
+                            if (IsUsableIcon(b)) { found = b; break; }
+                            b.Dispose();
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            if (found == null && !string.IsNullOrEmpty(exePath) && System.IO.File.Exists(exePath))
+            {
+                try
+                {
+                    using (Icon ic = Icon.ExtractAssociatedIcon(exePath))
+                    {
+                        if (ic != null)
+                        {
+                            Bitmap b = ic.ToBitmap();
+                            if (IsUsableIcon(b)) found = b; else b.Dispose();
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            if (found == null)
+            {
+                try { using (Icon ic = (Icon)SystemIcons.Application.Clone()) found = ic.ToBitmap(); } catch { }
+            }
+        }
+        catch { }
+        if (found == null) return new Bitmap(64, 64, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        return NormalizeIcon(found);
+    }
+
+    // 裁掉透明边距并按宽高比居中缩放到统一 128x128 画布，保证图标视觉大小与中心一致
     private Bitmap NormalizeIcon(Bitmap src)
     {
-        const int C = 64, pad = 2;
+        const int C = 128, pad = 4;
         Bitmap dst = new Bitmap(C, C, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         if (src == null) return dst;
 
@@ -1588,10 +1777,11 @@ public class FrostDockForm : Form
                 }
                 g.ResetClip();
 
+                bool showSep = pinned.Count > 0 && entries.Count > pinned.Count;
                 for (int i = 0; i < entries.Count; i++)
                 {
                     DockEntry d = entries[i];
-                    if (i == pinned.Count - 1)
+                    if (showSep && i == pinned.Count - 1)
                     {
                         float sepX = d.CurLeft + d.CurSize + Spacing / 2f + (SepSlot - Spacing) / 2f;
                         using (Pen sp = new Pen(isLight ? Color.FromArgb(95, 60, 65, 80) : Color.FromArgb(95, 230, 230, 240), 1.5f))
@@ -1612,7 +1802,7 @@ public class FrostDockForm : Form
                     if (d.IsRunning)
                     {
                         using (Brush dot = new SolidBrush(isLight ? Color.FromArgb(195, 45, 48, 55) : Color.FromArgb(220, 240, 240, 245)))
-                            g.FillEllipse(dot, cx - 2f * ckScale, h - 16f * ckScale, 4f * ckScale, 4f * ckScale);
+                            g.FillEllipse(dot, cx - 2f * ckScale, h - 19f * ckScale, 4f * ckScale, 4f * ckScale);
                     }
 
                 }
