@@ -1,4 +1,4 @@
-# FrostDock — Mac 风格磨砂 Dock 与时钟桌面小组件
+# FrostDock — Mac 风格磨砂 Dock 与桌面小组件套件
 
 ![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.x-512BD4?logo=dotnet&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D4?logo=windows&logoColor=white)
@@ -17,11 +17,14 @@
 纯原生 C# WinForms（零第三方 NuGet 依赖）实现的 Windows 11 Mac 风格桌面增强套件，包含：
 
 1. **FrostDock**：底部圆角磨砂悬浮 Dock（自带工具箱）。
-2. **ClockWidget**：桌面磨砂时钟小组件（模拟表盘 / 数字时钟双模式）。
+2. **ClockWidget**：桌面磨砂时钟小组件（6 套皮肤：经典表盘、经典数字、活字汉字矩阵、机械翻牌、滚轮数字、日晷进度光环 + 25 分钟专注倒计时）。
+3. **MonitorWidget**：性能监控小组件（CPU 百分比与 60 秒实时曲线、内存占用、上下行实时网速）。
+4. **WeatherWidget**：天气小组件（矢量天气图标、当前温度与最高最低温、未来 4 天预报、IP 自动定位与中文城市搜索）。
+5. **TodoWidget**：桌面待办清单小组件（直接勾选、回车添加、点击文字编辑、滚轮翻页，支持中文输入法）。
 
 ### 直接下载运行
 
-不想自己编译的话，直接前往 [Releases](https://github.com/maoxian3824/frost-dock/releases/latest) 下载最新压缩包（内含 `FrostDock.exe` 和 `ClockWidget.exe`），解压后双击两个程序即可运行（Windows 自带 .NET Framework 4.x，无需额外安装依赖）。程序未做代码签名，若遇 SmartScreen 提示请点击 **“更多信息” → “仍要运行”**。
+不想自己编译的话，直接前往 [Releases](https://github.com/maoxian3824/frost-dock/releases/latest) 下载最新压缩包（内含 `FrostDock.exe` 以及 `ClockWidget.exe`、`MonitorWidget.exe`、`WeatherWidget.exe`、`TodoWidget.exe` 四个小组件），解压后双击 `FrostDock.exe` 和你想要的小组件即可运行（Windows 自带 .NET Framework 4.x，无需额外安装依赖；小组件之间可右键互相启动，也可在任意小组件右键选「一键开启全部小组件」）。程序未做代码签名，若遇 SmartScreen 提示请点击 **“更多信息” → “仍要运行”**。
 
 ### 特性
 
@@ -36,16 +39,21 @@
 - **游戏与全屏保护**：检测到全屏/无边框全屏游戏或应用时自动隐藏，退出全屏自动恢复（可右键开启“最大化窗口时自动隐藏”）。
 
 #### ClockWidget
-- **双模式**：模拟表盘（橙色平滑扫秒秒针）与数字时钟（大号时间 + 秒数 + 日期星期）一键切换。
-- **磨砂圆角卡片**：与 Dock 一致的逐像素透明圆角与背景模糊。
-- **自由拖动与记忆**：左键按住拖动位置，松手自动保存；右键菜单可切换样式、主题、置顶、移回右上角。
+- **6 套可切换皮肤**：右键「皮肤样式」选择，或直接**双击小组件**循环换肤；经典表盘支持平滑橙色秒针，数字时钟支持 12/24 小时制。
+- **磨砂圆角卡片**：与 Dock 一致的逐像素透明圆角与后台线程磨砂模糊。
+- **自由拖动与记忆**：左键按住拖动位置，松手自动保存；支持锁定位置、置顶、开机自动启动。
 - **DPI 自适应与全屏隐藏**：高 DPI 缩放下清晰不发虚，同样支持全屏游戏时自动隐藏。
+
+#### 小组件家族联动
+- 任意小组件右键菜单都有 **「小组件」** 子菜单，可开关/启动其他小组件；点击 **「一键开启全部小组件」** 即可把整套桌面小组件全部打开。
+- **`Ctrl + Alt + D`**：一键同时隐藏 / 显示 Dock 与当前正在运行的所有小组件。
+- 每个小组件右键菜单均可单独开关 **开机自动启动**（默认不写入注册表）。
 
 ### 快捷键与操作
 
 | 操作 | 功能 |
 | --- | --- |
-| `Ctrl + Alt + D` | **一键同时隐藏 / 显示 Dock 和时钟小组件** |
+| `Ctrl + Alt + D` | **一键同时隐藏 / 显示 Dock 和全部正在运行的桌面小组件** |
 | 左键点击 Dock 图标 | 启动应用或切换已打开窗口，图标立即弹跳 |
 | 右键点击 Dock 空白处 | 主题切换（跟随系统 / 浅色 / 深色）、打开工具箱、最大化自动隐藏开关、退出 Dock |
 | 左键拖动时钟卡片 | 移动时钟位置（自动保存） |
@@ -66,7 +74,10 @@
 2. 编译产物输出到 `dist/`：
    - `dist/FrostDock.exe`
    - `dist/ClockWidget.exe`
-3. 直接双击运行这两个 exe（建议同时运行，以获得完整桌面体验）。
+   - `dist/MonitorWidget.exe`
+   - `dist/WeatherWidget.exe`
+   - `dist/TodoWidget.exe`
+3. 双击 `FrostDock.exe` 和需要的桌面小组件即可运行（所有 exe 均为单文件独立运行，无需额外 DLL）。
 
 ### 开机自启
 
@@ -106,14 +117,19 @@ frost-dock/
 
 ## English
 
-A lightweight, pure C# WinForms (zero NuGet dependencies) desktop enhancement suite for Windows 10/11 with a Mac-style frosted glass Dock and a matching clock widget:
+A lightweight, pure C# WinForms (zero NuGet dependencies) desktop enhancement suite for Windows 10/11 with a Mac-style frosted glass Dock and a family of matching frosted desktop widgets:
 
 1. **FrostDock**: bottom rounded frosted-glass floating Dock with a built-in utility toolbox.
-2. **ClockWidget**: draggable frosted-glass desktop clock with analog and digital modes.
+2. **ClockWidget**: draggable frosted-glass clock with 6 skins (classic analog, classic digital, Chinese character matrix, split-flap, odometer rollers, day-progress halo ring with a 25-minute focus timer).
+3. **MonitorWidget**: live CPU usage with a 60-second sparkline, RAM usage, and real-time upload/download speeds.
+4. **WeatherWidget**: vector weather icons, current temperature and daily high/low, 4-day forecast, IP auto-location, and city search.
+5. **TodoWidget**: interactive desktop to-do list (checkbox toggles, type & press Enter to add, click text to edit, mouse-wheel scrolling, native IME support).
+
+Right-click any widget for the **小组件 (Widgets)** submenu to launch/toggle sibling widgets or **一键开启全部小组件 (Open all widgets)**. `Ctrl + Alt + D` (handled by FrostDock) hides/shows the Dock and all running widgets together. Each widget can enable its own auto-start at logon from its right-click menu.
 
 ### Download & Run (Prebuilt)
 
-Grab the latest archive from [Releases](https://github.com/maoxian3824/frost-dock/releases/latest) (contains `FrostDock.exe` and `ClockWidget.exe`) and run both executables after extracting. No extra runtime installation is required (uses the built-in Windows .NET Framework 4.x). The binaries are not code-signed, so if Windows SmartScreen appears, click **More info → Run anyway**.
+Grab the latest archive from [Releases](https://github.com/maoxian3824/frost-dock/releases/latest) (contains `FrostDock.exe` plus four standalone widgets: `ClockWidget.exe`, `MonitorWidget.exe`, `WeatherWidget.exe`, `TodoWidget.exe`) and run `FrostDock.exe` and whichever widgets you like after extracting. No extra runtime installation is required (uses the built-in Windows .NET Framework 4.x). The binaries are not code-signed, so if Windows SmartScreen appears, click **More info → Run anyway**.
 
 ### Features
 
@@ -155,8 +171,8 @@ Grab the latest archive from [Releases](https://github.com/maoxian3824/frost-doc
 No Visual Studio or NuGet packages required — uses the .NET Framework 4.x C# compiler bundled with Windows:
 
 1. Run `build.bat` in the repository root.
-2. Output is written to `dist/` (`FrostDock.exe` and `ClockWidget.exe`).
-3. Double-click both executables to start the desktop experience.
+2. Output is written to `dist/` (`FrostDock.exe`, `ClockWidget.exe`, `MonitorWidget.exe`, `WeatherWidget.exe`, `TodoWidget.exe`).
+3. Double-click `FrostDock.exe` and whichever widget executables you want — every widget is a standalone single-file executable.
 
 ### Startup at Login
 
@@ -174,7 +190,9 @@ Delete those two registry values to disable auto-start.
 Settings are stored next to each executable in UTF-8 INI files:
 
 - `settings.ini` (Dock): `themeMode`, `baseSize`, `spacing`, `sepSlot`, `cornerRadius`, `bottomGap`, `hidemax`.
-- `clock_settings.ini` (Clock): `x`, `y`, `style`, `themeMode`, `topmost`, `hidemax`.
+- `clock_settings.ini` (Clock): `x`, `y`, `style` (`0`–`5` 对应六套皮肤), `themeMode`, `topmost`, `hidemax`, `hour12`, `showSeconds`, `lockPos`.
+- `monitor_settings.ini` / `weather_settings.ini` / `todo_settings.ini`: 各自小组件的位置、主题、置顶、锁定位置与开机自启偏好（Weather 另存 `city`/`lat`/`lon`）。
+- `todo_items.ini`: 待办事项列表（自动保存）。
 
 > Note: The Dock is topmost by default and does **not** exclude itself from screen capture, so screenshots, recordings, and remote desktop sessions can see it normally.
 
