@@ -10,629 +10,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 
-public static class M32
-{
-    public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
-    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
-    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
-    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
-    [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-    [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr h);
-    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
-    [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int idx);
-    [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r);
-    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
-    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int val, int cb);
-    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RCRECT r);
-    [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
-    [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr mon, ref MONINFO mi);
-    [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
-    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
-    [DllImport("user32.dll")] public static extern IntPtr FindWindow(string cls, string title);
-    [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-    [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
-    [DllImport("user32.dll", EntryPoint = "GetClassLongPtr")] public static extern IntPtr GetClassLongPtr(IntPtr h, int idx);
-    [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
-    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool CloseHandle(IntPtr h);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder exeName, ref int size);
-    [StructLayout(LayoutKind.Sequential)] public struct CopyDataStruct { public IntPtr dwData; public int cbData; public IntPtr lpData; }
-    [StructLayout(LayoutKind.Sequential)] public struct RCRECT { public int L, T, R, B; }
-    [StructLayout(LayoutKind.Sequential)] public struct MONINFO { public int cb; public RCRECT rMon, rWork; public uint flags; }
-}
-
-public static class MacIconFactory
-{
-    private const int S = 160;
-
-    private static GraphicsPath Squircle(RectangleF rect, float n)
-    {
-        float cx = rect.Left + rect.Width / 2f;
-        float cy = rect.Top + rect.Height / 2f;
-        float a = rect.Width / 2f;
-        float b = rect.Height / 2f;
-        float p = 2f / n;
-        List<PointF> pts = new List<PointF>();
-        for (int i = 0; i < 160; i++)
-        {
-            double t = i * Math.PI * 2.0 / 160.0;
-            double ct = Math.Cos(t), st = Math.Sin(t);
-            float x = cx + a * (float)(Math.Sign(ct) * Math.Pow(Math.Abs(ct), p));
-            float y = cy + b * (float)(Math.Sign(st) * Math.Pow(Math.Abs(st), p));
-            pts.Add(new PointF(x, y));
-        }
-        GraphicsPath gp = new GraphicsPath();
-        gp.AddPolygon(pts.ToArray());
-        gp.CloseFigure();
-        return gp;
-    }
-
-    private static GraphicsPath RoundedRect(RectangleF r, float rad)
-    {
-        float d = rad * 2;
-        GraphicsPath p = new GraphicsPath();
-        p.AddArc(r.X, r.Y, d, d, 180, 90);
-        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-        p.CloseFigure();
-        return p;
-    }
-
-    private static void DrawBase(Graphics g, Color c1, Color c2)
-    {
-        using (GraphicsPath path = Squircle(new RectangleF(4, 4, S - 8, S - 8), 5))
-        using (LinearGradientBrush br = new LinearGradientBrush(new PointF(0, 0), new PointF(0, S), c1, c2))
-            g.FillPath(br, path);
-    }
-
-    private static void BorderHighlight(Graphics g)
-    {
-        using (GraphicsPath path = Squircle(new RectangleF(4, 4, S - 8, S - 8), 5))
-        using (Pen p = new Pen(Color.FromArgb(80, Color.White), 2.5f))
-            g.DrawPath(p, path);
-    }
-
-    private static Bitmap NewCanvas(out Graphics g)
-    {
-        Bitmap b = new Bitmap(S, S);
-        g = Graphics.FromImage(b);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        return b;
-    }
-
-    public static Bitmap Finder()
-    {
-        Graphics g;
-        Bitmap bmp = NewCanvas(out g);
-        using (GraphicsPath path = Squircle(new RectangleF(4, 4, S - 8, S - 8), 5))
-        {
-            g.SetClip(path);
-            using (Brush left = new SolidBrush(Color.FromArgb(92, 194, 255)))
-                g.FillRectangle(left, 0, 0, S / 2 + 6, S);
-            using (Brush right = new SolidBrush(Color.FromArgb(28, 122, 244)))
-                g.FillPolygon(right, new Point[] { new Point(S / 2 + 4, 0), new Point(S, 0), new Point(S, S), new Point(S / 2 - 4, S) });
-            using (Pen nose = new Pen(Color.FromArgb(18, 56, 112), 5.5f))
-                g.DrawLine(nose, S / 2 + 4, S * 0.28f, S / 2 - 3, S * 0.56f);
-            using (Brush eye = new SolidBrush(Color.FromArgb(18, 56, 112)))
-            {
-                g.FillPath(eye, RoundedRect(new RectangleF(S * 0.27f, S * 0.30f, 8, S * 0.17f), 4));
-                g.FillPath(eye, RoundedRect(new RectangleF(S * 0.70f, S * 0.30f, 8, S * 0.17f), 4));
-            }
-            using (Pen smile = new Pen(Color.FromArgb(18, 56, 112), 6f))
-            {
-                smile.StartCap = LineCap.Round;
-                smile.EndCap = LineCap.Round;
-                g.DrawBezier(smile, S * 0.30f, S * 0.64f, S * 0.40f, S * 0.77f, S * 0.60f, S * 0.77f, S * 0.70f, S * 0.64f);
-            }
-        }
-        BorderHighlight(g);
-        g.Dispose();
-        return bmp;
-    }
-
-    public static Bitmap Safari()
-    {
-        Graphics g;
-        Bitmap bmp = NewCanvas(out g);
-        DrawBase(g, Color.FromArgb(246, 247, 250), Color.FromArgb(216, 222, 232));
-
-        float cx = S / 2f, cy = S / 2f, r = S * 0.39f;
-        using (GraphicsPath circle = new GraphicsPath())
-        {
-            circle.AddEllipse(cx - r, cy - r, r * 2, r * 2);
-            using (LinearGradientBrush blue = new LinearGradientBrush(new PointF(0, cy - r), new PointF(0, cy + r), Color.FromArgb(38, 204, 252), Color.FromArgb(14, 102, 244)))
-                g.FillPath(blue, circle);
-
-            for (int i = 0; i < 72; i++)
-            {
-                double ang = i * 5 * Math.PI / 180.0;
-                float len = i % 6 == 0 ? 9 : 5;
-                using (Pen p = new Pen(Color.FromArgb(210, Color.White), i % 6 == 0 ? 2.2f : 1.3f))
-                {
-                    float x1 = cx + (float)Math.Cos(ang) * (r - 4);
-                    float y1 = cy + (float)Math.Sin(ang) * (r - 4);
-                    float x2 = cx + (float)Math.Cos(ang) * (r - 4 - len);
-                    float y2 = cy + (float)Math.Sin(ang) * (r - 4 - len);
-                    g.DrawLine(p, x1, y1, x2, y2);
-                }
-            }
-
-            double a1 = -Math.PI / 4;
-            double a2 = 3 * Math.PI / 4;
-            float tipR = r * 0.78f, sideW = 10f;
-            float nx = (float)Math.Cos(a1 + Math.PI / 2) * sideW;
-            float ny = (float)Math.Sin(a1 + Math.PI / 2) * sideW;
-            PointF tip1 = new PointF(cx + (float)Math.Cos(a1) * tipR, cy + (float)Math.Sin(a1) * tipR);
-            PointF tip2 = new PointF(cx + (float)Math.Cos(a2) * tipR, cy + (float)Math.Sin(a2) * tipR);
-            PointF cL = new PointF(cx - nx, cy - ny);
-            PointF cR = new PointF(cx + nx, cy + ny);
-
-            using (Brush red = new SolidBrush(Color.FromArgb(255, 59, 48)))
-                g.FillPolygon(red, new PointF[] { tip1, cL, cR });
-            using (Brush white = new SolidBrush(Color.FromArgb(250, 250, 252)))
-                g.FillPolygon(white, new PointF[] { tip2, cL, cR });
-        }
-        BorderHighlight(g);
-        g.Dispose();
-        return bmp;
-    }
-
-    public static Bitmap Notes()
-    {
-        Graphics g;
-        Bitmap bmp = NewCanvas(out g);
-        using (GraphicsPath path = Squircle(new RectangleF(4, 4, S - 8, S - 8), 5))
-        {
-            g.SetClip(path);
-            using (Brush bg = new SolidBrush(Color.FromArgb(252, 251, 246)))
-                g.FillRectangle(bg, 0, 0, S, S);
-            using (LinearGradientBrush top = new LinearGradientBrush(new Point(0, 0), new Point(0, 40), Color.FromArgb(253, 214, 94), Color.FromArgb(242, 184, 36)))
-                g.FillRectangle(top, 0, 0, S, S * 0.25f);
-            using (Pen line = new Pen(Color.FromArgb(215, 214, 210), 4f))
-            {
-                line.StartCap = LineCap.Round; line.EndCap = LineCap.Round;
-                g.DrawLine(line, S * 0.18f, S * 0.41f, S * 0.82f, S * 0.41f);
-                g.DrawLine(line, S * 0.18f, S * 0.56f, S * 0.82f, S * 0.56f);
-                g.DrawLine(line, S * 0.18f, S * 0.71f, S * 0.62f, S * 0.71f);
-            }
-        }
-        BorderHighlight(g);
-        g.Dispose();
-        return bmp;
-    }
-
-    public static Bitmap Calculator()
-    {
-        Graphics g;
-        Bitmap bmp = NewCanvas(out g);
-        DrawBase(g, Color.FromArgb(72, 72, 78), Color.FromArgb(34, 34, 38));
-        float startX = S * 0.17f, startY = S * 0.16f, btn = S * 0.185f, gap = S * 0.07f;
-        for (int row = 0; row < 3; row++)
-        {
-            for (int col = 0; col < 3; col++)
-            {
-                Color c = Color.FromArgb(214, 214, 220);
-                if (row == 0 && col == 0) c = Color.FromArgb(160, 160, 168);
-                else if (col == 0) c = Color.FromArgb(150, 150, 158);
-                if (row == 2 && col == 2) c = Color.FromArgb(255, 159, 10);
-                using (Brush br = new SolidBrush(c))
-                    g.FillPath(br, RoundedRect(new RectangleF(startX + col * (btn + gap), startY + row * (btn + gap), btn, btn), 6));
-            }
-        }
-        BorderHighlight(g);
-        g.Dispose();
-        return bmp;
-    }
-
-    public static Bitmap Terminal()
-    {
-        Graphics g;
-        Bitmap bmp = NewCanvas(out g);
-        DrawBase(g, Color.FromArgb(62, 63, 68), Color.FromArgb(22, 23, 26));
-        using (Font f = new Font("Consolas", S * 0.25f, FontStyle.Bold))
-        using (Brush b = new SolidBrush(Color.White))
-            g.DrawString(">_", f, b, S * 0.17f, S * 0.25f);
-        BorderHighlight(g);
-        g.Dispose();
-        return bmp;
-    }
-
-    public static Bitmap AppStore()
-    {
-        Graphics g;
-        Bitmap bmp = NewCanvas(out g);
-        DrawBase(g, Color.FromArgb(42, 184, 255), Color.FromArgb(20, 118, 240));
-        using (Pen p = new Pen(Color.White, S * 0.052f))
-        {
-            p.StartCap = LineCap.Round;
-            p.EndCap = LineCap.Round;
-            g.DrawLine(p, S * 0.45f, S * 0.30f, S * 0.30f, S * 0.72f);
-            g.DrawLine(p, S * 0.55f, S * 0.30f, S * 0.70f, S * 0.72f);
-            g.DrawLine(p, S * 0.28f, S * 0.56f, S * 0.72f, S * 0.56f);
-        }
-        BorderHighlight(g);
-        g.Dispose();
-        return bmp;
-    }
-
-    public static Bitmap SettingsGear()
-    {
-        Graphics g;
-        Bitmap bmp = NewCanvas(out g);
-        DrawBase(g, Color.FromArgb(224, 228, 235), Color.FromArgb(174, 181, 192));
-
-        float cx = S / 2f, cy = S / 2f;
-        List<PointF> pts = new List<PointF>();
-        int teeth = 8;
-        double step = Math.PI * 2 / teeth;
-        for (int i = 0; i < teeth; i++)
-        {
-            double a = i * step;
-            double[] angles = { a - step * 0.13, a + step * 0.13, a + step * 0.25, a + step * 0.37 };
-            double[] radii = { S * 0.24f, S * 0.24f, S * 0.33f, S * 0.33f };
-            // order: root start, tooth start, tooth end, root end
-            angles = new double[] { a - step * 0.36, a - step * 0.18, a + step * 0.18, a + step * 0.36 };
-            radii = new double[] { S * 0.235f, S * 0.32f, S * 0.32f, S * 0.235f };
-            for (int k = 0; k < 4; k++)
-                pts.Add(new PointF(cx + (float)Math.Cos(angles[k]) * (float)radii[k], cy + (float)Math.Sin(angles[k]) * (float)radii[k]));
-        }
-
-        using (GraphicsPath gear = new GraphicsPath())
-        {
-            gear.FillMode = FillMode.Winding;
-            gear.AddPolygon(pts.ToArray());
-            GraphicsPath hole = new GraphicsPath();
-            hole.AddEllipse(cx - S * 0.10f, cy - S * 0.10f, S * 0.20f, S * 0.20f);
-            hole.Reverse();
-            gear.AddPath(hole, false);
-            using (LinearGradientBrush br = new LinearGradientBrush(new PointF(0, 30), new PointF(0, 130), Color.FromArgb(132, 139, 150), Color.FromArgb(88, 94, 105)))
-                g.FillPath(br, gear);
-        }
-        BorderHighlight(g);
-        g.Dispose();
-        return bmp;
-    }
-
-    public static Bitmap Toolbox()
-    {
-        Graphics g;
-        Bitmap bmp = NewCanvas(out g);
-        DrawBase(g, Color.FromArgb(255, 174, 46), Color.FromArgb(238, 118, 12));
-
-        // 手柄
-        using (Pen hp = new Pen(Color.FromArgb(255, 246, 232), 10f))
-        {
-            hp.StartCap = LineCap.Round; hp.EndCap = LineCap.Round;
-            g.DrawLine(hp, S * 0.36f, S * 0.34f, S * 0.64f, S * 0.34f);
-            g.DrawLine(hp, S * 0.36f, S * 0.34f, S * 0.36f, S * 0.44f);
-            g.DrawLine(hp, S * 0.64f, S * 0.34f, S * 0.64f, S * 0.44f);
-        }
-        // 箱体
-        using (Brush body = new SolidBrush(Color.FromArgb(255, 246, 232)))
-            g.FillPath(body, RoundedRect(new RectangleF(S * 0.2f, S * 0.4f, S * 0.6f, S * 0.38f), 10));
-        using (Brush band = new SolidBrush(Color.FromArgb(238, 122, 16)))
-            g.FillRectangle(band, S * 0.2f, S * 0.52f, S * 0.6f, S * 0.08f);
-        using (Brush latch = new SolidBrush(Color.FromArgb(120, 85, 40)))
-            g.FillRectangle(latch, S * 0.46f, S * 0.49f, S * 0.08f, S * 0.14f);
-
-        BorderHighlight(g);
-        g.Dispose();
-        return bmp;
-    }
-
-    public static Bitmap WrapInSquircle(Bitmap icon)
-    {
-        Graphics g;
-        Bitmap bmp = NewCanvas(out g);
-        DrawBase(g, Color.FromArgb(252, 252, 253), Color.FromArgb(233, 235, 240));
-        BorderHighlight(g);
-        int pad = (int)(S * 0.19);
-        g.DrawImage(icon, pad, pad, S - 2 * pad, S - 2 * pad);
-        g.Dispose();
-        return bmp;
-    }
-}
-
-public class MacAppItem
-{
-    public string Name;
-    public string Command;
-    public string ProcessName;
-    public bool AlwaysNewWindow;
-    public Bitmap Icon;
-}
-
-public class DockEntry
-{
-    public string Key;
-    public string Name;
-    public MacAppItem Pinned;
-    public IntPtr Hwnd;
-    public Bitmap Icon;
-    public float CurSize = 48f;
-    public float CurLeft = 0f;
-    public float BaseCenterX = 0f;
-    public float BounceTime = 0f;
-    public bool IsRunning = false;
-    public bool IsToolbox = false;
-}
-
-public class ToolboxForm : Form
-{
-    private class ToolDef { public string Name; public string Action; public int Kind; public Bitmap Icon; }
-    private List<ToolDef> tools = new List<ToolDef>();
-    private Form dockRef;
-    private int hoverIndex = -1;
-    private FrostDockForm dockOwner;
-
-    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
-    [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int cx, cy; }
-    [StructLayout(LayoutKind.Sequential)] public struct BLENDFUNCTION { public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat; }
-    [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr h, uint a);
-    [DllImport("user32.dll")] private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize, IntPtr hdcSrc, ref POINT pptSrc, int crKey, ref BLENDFUNCTION pblend, uint dwFlags);
-    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hWnd);
-    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
-    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr hdc);
-    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);
-    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr hObject);
-    [StructLayout(LayoutKind.Sequential)] private struct BITMAPINFOHEADER { public int biSize, biWidth, biHeight; public short biPlanes, biBitCount; public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant; }
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFOHEADER bmi, uint usage, out IntPtr bits, IntPtr section, uint offset);
-
-
-    private IntPtr hookId = IntPtr.Zero;
-    private HookProc hookCb;
-    private delegate IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam);
-    [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int idHook, HookProc lpfn, IntPtr hMod, uint dwThreadId);
-    [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hhk);
-    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
-    [StructLayout(LayoutKind.Sequential)] private struct MSLLHOOKSTRUCT { public POINT pt; public uint mouseData, flags, time; public IntPtr dwExtraInfo; }
-
-
-    public ToolboxForm(Form dock)
-    {
-        dockRef = dock;
-        dockOwner = dock as FrostDockForm;
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        TopMost = true;
-        StartPosition = FormStartPosition.Manual;
-        Width = 432;
-        Height = 228;
-        KeyPreview = true;
-        DoubleBuffered = true;
-
-        AddTool("屏幕截图", "ms-screenclip:", 0);
-        AddTool("任务管理器", "taskmgr.exe", 1);
-        AddTool("控制面板", "control.exe", 2);
-        AddTool("设备管理器", "devmgmt.msc", 3);
-        AddTool("系统信息", "msinfo32.exe", 4);
-        AddTool("下载目录", "folder:downloads", 5);
-        AddTool("临时目录", "folder:temp", 6);
-        AddTool("画图工具", "mspaint.exe", 7);
-
-        hookCb = MouseHookProc;
-        System.Windows.Forms.Timer rt = new System.Windows.Forms.Timer { Interval = 250 };
-        rt.Tick += delegate { if (Visible) RenderPanel(); };
-        rt.Start();
-    }
-
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e);
-        SetWindowDisplayAffinity(Handle, 0x0); // 允许截屏与远程采集看到工具箱
-    }
-
-    private void AddTool(string name, string action, int kind)
-    {
-        Bitmap ic = dockOwner != null ? dockOwner.LoadToolboxIcon(kind) : null;
-        tools.Add(new ToolDef { Name = name, Action = action, Kind = kind, Icon = ic });
-    }
-
-    private Rectangle CellRect(int i)
-    {
-        int col = i % 4, row = i / 4;
-        return new Rectangle(14 + col * 102, 12 + row * 102, 98, 96);
-    }
-
-    protected override void OnPaint(PaintEventArgs e) { }
-
-
-    public void RenderPanel()
-    {
-        int w = Width, h = Height;
-        using (Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppPArgb))
-        {
-            using (Graphics g = Graphics.FromImage(b))
-            {
-                g.Clear(Color.Transparent);
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
-
-                float r = 22f, dd = r * 2;
-                GraphicsPath path = new GraphicsPath();
-                RectangleF brc = new RectangleF(0, 0, w, h);
-                path.AddArc(0, 0, dd, dd, 180, 90); path.AddArc(w - dd, 0, dd, dd, 270, 90);
-                path.AddArc(w - dd, h - dd, dd, dd, 0, 90); path.AddArc(0, h - dd, dd, dd, 90, 90);
-                path.CloseFigure();
-
-                bool light = dockOwner == null || dockOwner.LightTheme;
-                using (Bitmap bgBmp = new Bitmap(w, h, PixelFormat.Format32bppArgb))
-                {
-                    using (Graphics gb = Graphics.FromImage(bgBmp))
-                        gb.CopyFromScreen(Left, Top, 0, 0, new Size(w, h));
-                    FrostDockForm.BoxBlurInPlace(bgBmp, 14);
-                    FrostDockForm.BoxBlurInPlace(bgBmp, 14);
-                    FrostDockForm.BoxBlurInPlace(bgBmp, 14);
-                    g.SetClip(path);
-                    g.DrawImageUnscaled(bgBmp, 0, 0);
-                    using (Brush tb = new SolidBrush(light ? Color.FromArgb(115, 246, 247, 252) : Color.FromArgb(135, 28, 28, 34)))
-                        g.FillRectangle(tb, 0, 0, w, h);
-                }
-                using (Pen bp = new Pen(light ? Color.FromArgb(170, 255, 255, 255) : Color.FromArgb(80, 255, 255, 255), 1.6f))
-                    g.DrawPath(bp, path);
-
-                for (int i = 0; i < tools.Count; i++)
-                {
-                    Rectangle rc = CellRect(i);
-                    if (i == hoverIndex)
-                    {
-                        using (GraphicsPath hp = new GraphicsPath())
-                        {
-                            RectangleF hr = new RectangleF(rc.X + 3, rc.Y + 1, rc.Width - 6, rc.Height - 4);
-                            float hd = 24;
-                            hp.AddArc(hr.X, hr.Y, hd, hd, 180, 90); hp.AddArc(hr.Right - hd, hr.Y, hd, hd, 270, 90);
-                            hp.AddArc(hr.Right - hd, hr.Bottom - hd, hd, hd, 0, 90); hp.AddArc(hr.X, hr.Bottom - hd, hd, hd, 90, 90);
-                            hp.CloseFigure();
-                            using (Brush hb = new SolidBrush(light ? Color.FromArgb(40, 80, 120, 200) : Color.FromArgb(55, 255, 255, 255)))
-                                g.FillPath(hb, hp);
-                        }
-                    }
-                    if (tools[i].Icon != null) g.DrawImage(tools[i].Icon, rc.X + (rc.Width - 56) / 2f, rc.Y + 4, 56f, 56f);
-                    using (Font f = new Font("YouYuan", 10f))
-                    using (Brush tb = new SolidBrush(light ? Color.FromArgb(40, 42, 50) : Color.FromArgb(238, 238, 244)))
-                    using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center })
-                        g.DrawString(tools[i].Name, f, tb, new RectangleF(rc.X, rc.Y + 62, rc.Width, 24), sf);
-                }
-            }
-
-            BitmapData bd = b.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-            int bc = bd.Stride * h;
-            byte[] px = new byte[bc];
-            Marshal.Copy(bd.Scan0, px, 0, bc);
-            b.UnlockBits(bd);
-
-            IntPtr sdc = GetDC(IntPtr.Zero), mdc = CreateCompatibleDC(sdc);
-            BITMAPINFOHEADER bmi = new BITMAPINFOHEADER { biSize = 40, biWidth = w, biHeight = -h, biPlanes = 1, biBitCount = 32 };
-            IntPtr bits;
-            IntPtr dibBmp = CreateDIBSection(sdc, ref bmi, 0, out bits, IntPtr.Zero, 0);
-            if (dibBmp != IntPtr.Zero && bits != IntPtr.Zero)
-            {
-                Marshal.Copy(px, 0, bits, bc);
-                IntPtr old = SelectObject(mdc, dibBmp);
-                POINT dst = new POINT { X = Left, Y = Top }, src = new POINT();
-                SIZE sz = new SIZE { cx = w, cy = h };
-                BLENDFUNCTION bl = new BLENDFUNCTION { BlendOp = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
-                UpdateLayeredWindow(Handle, sdc, ref dst, ref sz, mdc, ref src, 0, ref bl, 2);
-                SelectObject(mdc, old); DeleteObject(dibBmp);
-            }
-            DeleteDC(mdc); ReleaseDC(IntPtr.Zero, sdc);
-        }
-    }
-
-    protected override CreateParams CreateParams
-    {
-        get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x80 | 0x08000000; return cp; } // 分层|工具窗口|不激活
-    }
-
-    private int HitCell(Point pt)
-    {
-        for (int i = 0; i < tools.Count; i++) if (CellRect(i).Contains(pt)) return i;
-        return -1;
-    }
-
-    protected override void OnMouseMove(MouseEventArgs e)
-    {
-        base.OnMouseMove(e);
-        int h = HitCell(e.Location);
-        Cursor = h >= 0 ? Cursors.Hand : Cursors.Default;
-        if (h != hoverIndex) { hoverIndex = h; RenderPanel(); }
-    }
-
-    protected override void OnMouseClick(MouseEventArgs e)
-    {
-        base.OnMouseClick(e);
-        if (e.Button != MouseButtons.Left) return;
-        int idx = HitCell(e.Location);
-        if (idx < 0) return;
-        RunTool(tools[idx]);
-    }
-
-    private void RunTool(ToolDef t)
-    {
-        try
-        {
-            if (t.Action == "folder:downloads")
-                Process.Start("explorer.exe", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + @"\Downloads");
-            else if (t.Action == "folder:temp")
-                Process.Start("explorer.exe", System.IO.Path.GetTempPath());
-            else if (t.Action.EndsWith(".msc"))
-                Process.Start(new ProcessStartInfo(t.Action) { UseShellExecute = true });
-            else
-                Process.Start(new ProcessStartInfo(t.Action) { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show("启动失败：" + ex.Message, "工具箱");
-        }
-        Hide();
-        if (dockRef is FrostDockForm) ((FrostDockForm)dockRef).NotifyToolboxHidden();
-    }
-
-    // 不再因失焦或移动鼠标自动关闭；仅在明确点击外部、关闭按钮或工具箱图标时关闭
-    private void CloseToolbox()
-    {
-        if (!IsHandleCreated) return;
-        BeginInvoke(new Action(delegate
-        {
-            if (Visible) Hide();
-            if (dockRef is FrostDockForm) ((FrostDockForm)dockRef).NotifyToolboxHidden();
-        }));
-    }
-
-    protected override void OnVisibleChanged(EventArgs e)
-    {
-        base.OnVisibleChanged(e);
-        if (Visible) InstallHook();
-        else UninstallHook();
-    }
-
-    private void InstallHook()
-    {
-        if (hookId == IntPtr.Zero) hookId = SetWindowsHookEx(14, hookCb, IntPtr.Zero, 0);
-    }
-
-    private void UninstallHook()
-    {
-        if (hookId != IntPtr.Zero) { UnhookWindowsHookEx(hookId); hookId = IntPtr.Zero; }
-    }
-
-    protected override void OnHandleDestroyed(EventArgs e)
-    {
-        UninstallHook();
-        base.OnHandleDestroyed(e);
-    }
-
-    private IntPtr MouseHookProc(int nCode, IntPtr wParam, IntPtr lParam)
-    {
-        if (nCode >= 0 && Visible && wParam.ToInt32() == 0x0201) // WM_LBUTTONDOWN
-        {
-            MSLLHOOKSTRUCT hs = (MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(MSLLHOOKSTRUCT));
-            Point p = new Point(hs.pt.X, hs.pt.Y);
-            Rectangle tr = new Rectangle(Left, Top, Width, Height);
-            Rectangle dr = (dockRef != null && !dockRef.IsDisposed)
-                ? new Rectangle(dockRef.Left, dockRef.Top, dockRef.Width, dockRef.Height)
-                : Rectangle.Empty;
-            if (!tr.Contains(p) && !dr.Contains(p)) CloseToolbox();
-        }
-        return CallNextHookEx(hookId, nCode, wParam, lParam);
-    }
-
-    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
-    {
-        if (keyData == Keys.Escape) { Hide(); if (dockRef is FrostDockForm) ((FrostDockForm)dockRef).NotifyToolboxHidden(); return true; }
-        return base.ProcessCmdKey(ref msg, keyData);
-    }
-}
-
 public class FrostDockForm : Form
 {
     [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
@@ -663,7 +40,7 @@ public class FrostDockForm : Form
     private int rawSpacing = 9;
     private int rawSepSlot = 16;
     private int rawBottomGap = 8;
-    private float lastK = 1f;
+    private float lastK = -1f;
     private Rectangle lastDockWa = Rectangle.Empty;
     private int themeMode = 0; // 0=跟随系统, 1=浅色, 2=深色
 
@@ -692,6 +69,37 @@ public class FrostDockForm : Form
     private HashSet<string> removedPinKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private Timer fsTimer;
 
+    // ---- 优化新增：磨砂引擎与渲染缓存 ----
+    private BlurEngine blurEngine;
+    private long bgGeneration;
+    private int bgReqLeft, bgReqTop;
+    private Bitmap canvasBmp;
+    private Graphics canvasG;
+    private IntPtr screenDc, memDc, dibBmp, dibBits;
+    private byte[] pixelBuf;
+    private int dibW, dibH;
+
+    // ---- 外观参数（可配置）----
+    private int blurPreset = 0;
+    private int rawBlurRadius = 14;
+    private int rawBlurPasses = 3;
+    private int tintAlphaLight = 95;
+    private int tintAlphaDark = 115;
+    private bool shadowEnabled = true;
+    private float rawShadowPad = 4f;      // 阴影留白，收窄到 4px
+    private float shadowPad;
+    private float cardH;
+    private ToolStripMenuItem[] blurMenuItems;
+    private ToolStripMenuItem shadowMenuItem;
+
+    // ---- 进程快照：每轮同步刷新一次，避免固定应用的窗口被当成陌生窗口 ----
+    private class ProcEntry
+    {
+        public List<uint> Pids = new List<uint>();
+        public IntPtr MainWindow = IntPtr.Zero;
+    }
+    private Dictionary<string, ProcEntry> procSnapshot = new Dictionary<string, ProcEntry>(StringComparer.OrdinalIgnoreCase);
+
     public FrostDockForm()
     {
         FormBorderStyle = FormBorderStyle.None;
@@ -710,6 +118,10 @@ public class FrostDockForm : Form
         bottomGap = rawBottomGap;
         SaveSettings();
         isLight = ComputeThemeLight();
+
+        blurEngine = new BlurEngine();
+        blurEngine.Blurred += OnBackgroundBlurred;
+
         BuildPinned();
         LoadInitialEntries();
         fixedTop = Screen.PrimaryScreen.WorkingArea.Bottom - Height - bottomGap;
@@ -726,11 +138,40 @@ public class FrostDockForm : Form
         barMenu.Items.Add(mLight);
         barMenu.Items.Add(mDark);
         barMenu.Items.Add(new ToolStripSeparator());
+
+        ToolStripMenuItem blurMenu = new ToolStripMenuItem("磨砂效果");
+        blurMenuItems = new ToolStripMenuItem[BlurPresetNames.Length];
+        for (int bi = 0; bi < BlurPresetNames.Length; bi++)
+        {
+            int captured = bi;
+            ToolStripMenuItem mi = new ToolStripMenuItem(BlurPresetNames[bi]);
+            mi.Click += delegate { ApplyBlurPreset(captured); };
+            blurMenuItems[bi] = mi;
+            blurMenu.DropDownItems.Add(mi);
+        }
+        barMenu.Items.Add(blurMenu);
+
+        shadowMenuItem = new ToolStripMenuItem("显示投影");
+        shadowMenuItem.Click += delegate
+        {
+            shadowEnabled = !shadowEnabled;
+            shadowMenuItem.Checked = shadowEnabled;
+            SaveSettings();
+            lastK = -1f;          // 强制重算尺寸
+            AdaptToScreen();
+            LayoutEntries();
+            RenderAndPush(true);
+        };
+        barMenu.Items.Add(shadowMenuItem);
         barMenu.Opening += delegate
         {
             mAuto.Checked = (themeMode == 0);
             mLight.Checked = (themeMode == 1);
             mDark.Checked = (themeMode == 2);
+            if (blurMenuItems != null)
+                for (int bi = 0; bi < blurMenuItems.Length; bi++)
+                    if (blurMenuItems[bi] != null) blurMenuItems[bi].Checked = (bi == blurPreset);
+            if (shadowMenuItem != null) shadowMenuItem.Checked = shadowEnabled;
             if (unpinCustomMenu != null) unpinCustomMenu.Visible = pinMenuTarget != null && pinMenuTarget.Pinned != null && pinMenuTarget.Pinned.Command != "__toolbox__";
         };
         barMenu.Items.Add("打开工具箱", null, delegate { ToggleToolbox(); });
@@ -795,6 +236,7 @@ public class FrostDockForm : Form
             M32.RegisterHotKey(Handle, 1001, 0x3, 0x44); // Ctrl+Alt+D
             SetWindowDisplayAffinity(Handle, 0x0);
             SetWindowPos(Handle, (IntPtr)(-1), CenterLeft(Width), fixedTop, Width, Height, 0x0040);
+            PrimeBackground();
             RenderAndPush();
         };
     }
@@ -830,14 +272,20 @@ public class FrostDockForm : Form
 
     private void CheckFullScreenAutoHide()
     {
-        if (!IsHandleCreated) return;
-        hiddenByFullScreen = IsFullScreenAppActive(Handle) || (hideOnMaximized && IsMaximizedNormalApp(Handle));
-        SyncVisibility();
+        try
+        {
+            if (!IsHandleCreated || IsDisposed) return;
+            hiddenByFullScreen = IsFullScreenAppActive(Handle) || (hideOnMaximized && IsMaximizedNormalApp(Handle));
+            SyncVisibility();
+        }
+        catch { }
     }
 
     private void SyncVisibility()
     {
-        if (!IsHandleCreated) return;
+        try
+        {
+        if (!IsHandleCreated || IsDisposed) return;
         bool shouldShow = !(hiddenByFullScreen || manualHidden);
         bool vis = M32.IsWindowVisible(Handle);
         if (shouldShow && !vis)
@@ -851,6 +299,8 @@ public class FrostDockForm : Form
             if (toolbox != null && toolbox.Visible) toolbox.Hide();
             M32.ShowWindow(Handle, 0);
         }
+        }
+        catch { }
     }
 
     private void ToggleAllByHotkey()
@@ -902,22 +352,26 @@ public class FrostDockForm : Form
         if (dpiScale < 0.5f) dpiScale = 1f;
 
         int n = entries.Count > 0 ? entries.Count : pinned.Count;
-        float natW = 40f + (n > 0 ? n * rawBaseSize + (n - 1) * rawSpacing : 0f) + (pinned.Count > 0 ? rawSepSlot - rawSpacing : 0f);
+        float natW = 40f + (n > 0 ? n * rawBaseSize + (n - 1) * rawSpacing : 0f) + (pinned.Count > 0 ? rawSepSlot - rawSpacing : 0f)
+                   + (shadowEnabled ? rawShadowPad * 2f : 0f);
         float maxW = Math.Max(200f, wa.Width - 24f);
         float fit = natW > maxW ? maxW / natW : 1f;
         float k = dpiScale * fit;
         if (k > 1.25f) k = 1.25f;
         if (k < 0.4f) k = 0.4f;
 
-        int newH = (int)Math.Round(96f * k);
+        int newCardH = (int)Math.Round(86f * k);
+        int newPad = shadowEnabled ? (int)Math.Round(rawShadowPad * k) : 0;
         int newGap = (int)Math.Round(rawBottomGap * k);
-        int newTop = wa.Bottom - newH - newGap;
+        int newTop = wa.Bottom - newGap - newCardH - newPad;
         bool sizeChanged = (Math.Abs(k - lastK) > 0.001f);
 
         if (sizeChanged)
         {
             lastK = k;
-            Height = newH;
+            cardH = newCardH;
+            shadowPad = newPad;
+            Height = newCardH + 2 * newPad;
             BaseSize = rawBaseSize * k;
             Spacing = Math.Max(2, (int)Math.Round(rawSpacing * k));
             SepSlot = Math.Max(6, (int)Math.Round(rawSepSlot * k));
@@ -1183,6 +637,7 @@ public class FrostDockForm : Form
 
     private void LoadInitialEntries()
     {
+        RefreshProcessSnapshot();
         entries.Clear();
         foreach (MacAppItem app in pinned)
             entries.Add(new DockEntry { Key = "P:" + app.Name, Name = app.Name, Pinned = app, Icon = (Bitmap)app.Icon.Clone(), CurSize = BaseSize, IsRunning = app.Command == "__toolbox__" ? false : IsAppRunning(app), IsToolbox = app.Command == "__toolbox__" });
@@ -1190,6 +645,7 @@ public class FrostDockForm : Form
 
     private void SyncWindows(bool force)
     {
+        RefreshProcessSnapshot(); // 每轮同步前必须刷新，否则新启动应用的窗口会被误当成陌生窗口挤进 Dock
         List<KeyValuePair<IntPtr, string>> wins = EnumWindowsList();
         HashSet<string> winKeys = new HashSet<string>();
         foreach (var kv in wins) winKeys.Add("W:" + kv.Key.ToInt64());
@@ -1199,7 +655,7 @@ public class FrostDockForm : Form
         {
             if (e.Pinned != null) { e.IsRunning = e.Pinned.Command == "__toolbox__" ? (toolbox != null && toolbox.Visible) : IsAppRunning(e.Pinned); next.Add(e); }
             else if (winKeys.Contains(e.Key)) { e.Name = GetTitleOf(e.Hwnd); next.Add(e); }
-            else if (e.Icon != null) e.Icon.Dispose();
+            else if (e.Icon != null) { e.Icon.Dispose(); DisposeScaledCache(e); }
         }
 
         HashSet<string> existing = new HashSet<string>();
@@ -1217,7 +673,7 @@ public class FrostDockForm : Form
         entries = next;
 
         bool hasUnpinnedWin = pinned.Count > 0 && entries.Count > pinned.Count;
-        float bx = PadX;
+        float bx = shadowPad + PadX;
         for (int i = 0; i < entries.Count; i++)
         {
             entries[i].BaseCenterX = bx + BaseSize / 2f;
@@ -1237,10 +693,10 @@ public class FrostDockForm : Form
             if (i < entries.Count - 1) sum += Spacing;
             if (hasUnpinnedWin && i == pinned.Count - 1) sum += SepSlot - Spacing;
         }
-        int newW = (int)Math.Round(sum);
+        int newW = (int)Math.Round(sum) + (int)(shadowPad * 2);
         SetWindowPos(Handle, (IntPtr)(-1), CenterLeft(newW), fixedTop, newW, Height, 0x0040); // SHOWWINDOW|NOACTIVATE
 
-        float x = PadX;
+        float x = shadowPad + PadX;
         for (int i = 0; i < entries.Count; i++)
         {
             entries[i].CurLeft = x;
@@ -1261,7 +717,10 @@ public class FrostDockForm : Form
         if (dt <= 0f || dt > 0.05f) dt = 0.016f;
         float smooth = 1f - (float)Math.Exp(-dt * 22f);
         Point local = PointToClient(Cursor.Position);
-        bool inZone = local.Y >= -18 && local.Y <= Height + 18 && local.X >= 0 && local.X <= Width;
+        float pad = shadowPad;
+        float cardTop = pad;
+        float cardBottom = pad + (cardH > 0f ? cardH : Height - 2f * pad);
+        bool inZone = local.Y >= cardTop - 18 && local.Y <= cardBottom + 18 && local.X >= pad && local.X <= Width - pad;
         bool changed = false;
 
         for (int i = 0; i < entries.Count; i++)
@@ -1309,7 +768,7 @@ public class FrostDockForm : Form
     private DockEntry HitTest(Point pt)
     {
         foreach (DockEntry d in entries)
-            if (pt.X >= d.CurLeft - 6 && pt.X <= d.CurLeft + d.CurSize + 6 && pt.Y >= 0 && pt.Y <= Height - 4)
+            if (pt.X >= d.CurLeft - 6 && pt.X <= d.CurLeft + d.CurSize + 6 && pt.Y >= shadowPad && pt.Y <= shadowPad + (cardH > 0f ? cardH : Height - 2f * shadowPad) - 4)
                 return d;
         return null;
     }
@@ -1364,7 +823,7 @@ public class FrostDockForm : Form
         else
         {
             SyncToolboxDot(true);
-            toolbox.Location = new Point(CenterLeft(toolbox.Width), fixedTop - toolbox.Height - 8);
+            toolbox.Location = new Point(CenterLeft(toolbox.Width), (int)Math.Round(fixedTop + shadowPad - toolbox.Height - 8));
             toolbox.Show(); // CreateParams 带 WS_EX_NOACTIVATE，显示但不抢焦点
             toolbox.RenderPanel();
         }
@@ -1705,7 +1164,9 @@ public class FrostDockForm : Form
         foreach (MacAppItem app in pinned)
         {
             if (app.Command == "__toolbox__") continue;
-            try { foreach (Process proc in Process.GetProcessesByName(app.ProcessName)) pinnedPids.Add((uint)proc.Id); } catch { }
+            ProcEntry pe;
+            if (app.ProcessName != null && procSnapshot.TryGetValue(app.ProcessName, out pe))
+                foreach (uint pid in pe.Pids) pinnedPids.Add(pid);
         }
         M32.EnumWindows(delegate(IntPtr h, IntPtr l)
         {
@@ -1745,16 +1206,48 @@ public class FrostDockForm : Form
     {
         try
         {
-            HashSet<uint> pids = new HashSet<uint>();
-            foreach (Process proc in Process.GetProcessesByName(app.ProcessName))
-            {
-                if (proc.MainWindowHandle != IntPtr.Zero) return true;
-                pids.Add((uint)proc.Id);
-            }
-            if (pids.Count > 0 && HasVisibleWindowForPids(pids)) return true;
+            if (app.ProcessName == null) return false;
+            ProcEntry e;
+            if (!procSnapshot.TryGetValue(app.ProcessName, out e)) return false;
+            if (e.MainWindow != IntPtr.Zero) return true;
+            if (e.Pids.Count > 0 && HasVisibleWindowForPids(new HashSet<uint>(e.Pids))) return true;
         }
         catch { }
         return false;
+    }
+
+    /// <summary>一次性抓取全系统进程快照，供本轮同步判断"应用是否在运行"。</summary>
+    private void RefreshProcessSnapshot()
+    {
+        procSnapshot.Clear();
+        Process[] all;
+        try { all = Process.GetProcesses(); } catch { return; }
+        foreach (Process p in all)
+        {
+            string name = null;
+            uint pid = 0;
+            IntPtr main = IntPtr.Zero;
+            try
+            {
+                name = p.ProcessName;
+                pid = (uint)p.Id;
+                main = p.MainWindowHandle;
+            }
+            catch { }
+            finally { p.Dispose(); }
+            if (string.IsNullOrEmpty(name)) continue;
+            ProcEntry e;
+            if (!procSnapshot.TryGetValue(name, out e)) { e = new ProcEntry(); procSnapshot[name] = e; }
+            e.Pids.Add(pid);
+            if (main != IntPtr.Zero && e.MainWindow == IntPtr.Zero) e.MainWindow = main;
+        }
+    }
+
+    private static void DisposeScaledCache(DockEntry e)
+    {
+        if (e.Scaled == null) return;
+        foreach (KeyValuePair<int, Bitmap> kv in e.Scaled) if (kv.Value != null) kv.Value.Dispose();
+        e.Scaled.Clear();
     }
 
     private bool IsUsableIcon(Bitmap b)
@@ -1953,15 +1446,81 @@ public class FrostDockForm : Form
         return dst;
     }
 
-    private Bitmap CaptureBackgroundBlurred(int w, int h, int radius)
+    private static readonly string[] BlurPresetNames = new string[] {
+        "1. 当前正式版效果（模糊 14×3）",
+        "2. 超强奶油磨砂（模糊 26×3 / 厚罩色）",
+        "3. 清透玻璃（模糊 8×2 / 薄罩色）",
+        "4. 浓雾磨砂（模糊 14×3 / 厚罩色）",
+        "5. 纯半透明不模糊"
+    };
+
+    /// <summary>应用磨砂预设，立即重建背景并重绘。</summary>
+    private void ApplyBlurPreset(int idx)
     {
-        Bitmap bg = new Bitmap(w, h, PixelFormat.Format32bppArgb);
-        using (Graphics g = Graphics.FromImage(bg))
-            g.CopyFromScreen(Left, Top, 0, 0, new Size(w, h));
-        BoxBlurInPlace(bg, radius);
-        BoxBlurInPlace(bg, radius);
-        BoxBlurInPlace(bg, radius);
-        return bg;
+        switch (idx)
+        {
+            case 1: rawBlurRadius = 26; rawBlurPasses = 3; tintAlphaLight = 132; tintAlphaDark = 152; break;
+            case 2: rawBlurRadius = 8; rawBlurPasses = 2; tintAlphaLight = 68; tintAlphaDark = 88; break;
+            case 3: rawBlurRadius = 14; rawBlurPasses = 3; tintAlphaLight = 128; tintAlphaDark = 148; break;
+            case 4: rawBlurRadius = 0; rawBlurPasses = 0; tintAlphaLight = 108; tintAlphaDark = 128; break;
+            default: rawBlurRadius = 14; rawBlurPasses = 3; tintAlphaLight = 95; tintAlphaDark = 115; break;
+        }
+        blurPreset = idx;
+        SaveSettings();
+        RequestBackgroundRefresh(Width, Height);
+        RenderAndPush(false);
+    }
+
+    /// <summary>请求后台线程重算磨砂背景（合并多次请求）。</summary>
+    private void RequestBackgroundRefresh(int w, int h)
+    {
+        if (blurEngine == null) return;
+        bgReqLeft = Left;
+        bgReqTop = Top;
+        lastBgRefresh = DateTime.Now;
+        blurEngine.Request(bgReqLeft, bgReqTop, w, h, rawBlurRadius, rawBlurPasses);
+    }
+
+    /// <summary>首次显示前先同步算一次背景，避免刚弹出时是一块纯色卡片。</summary>
+    private void PrimeBackground()
+    {
+        if (blurEngine == null || bgCache != null || !IsHandleCreated || IsDisposed) return;
+        int w = Width, h = Height;
+        if (w <= 0 || h <= 0) return;
+        Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        try
+        {
+            using (Graphics g = Graphics.FromImage(bmp))
+                g.CopyFromScreen(Left, Top, 0, 0, new Size(w, h));
+            blurEngine.BlurSync(bmp, rawBlurRadius, rawBlurPasses);
+            bgCache = bmp;
+        }
+        catch
+        {
+            bmp.Dispose();
+        }
+    }
+
+    /// <summary>后台线程回调：切回 UI 线程换上新背景并重绘。</summary>
+    private void OnBackgroundBlurred(Bitmap bmp, long gen)
+    {
+        if (!IsHandleCreated || IsDisposed) { bmp.Dispose(); return; }
+        try
+        {
+            BeginInvoke(new Action(delegate
+            {
+                if (gen < bgGeneration) { blurEngine.Recycle(bmp); return; }
+                if (bmp.Width != Width || bmp.Height != Height) { blurEngine.Recycle(bmp); RequestBackgroundRefresh(Width, Height); return; }
+                if (Left != bgReqLeft || Top != bgReqTop) { blurEngine.Recycle(bmp); RequestBackgroundRefresh(Width, Height); return; }
+
+                Bitmap old = bgCache;
+                bgCache = bmp;
+                bgGeneration = gen;
+                if (old != null) blurEngine.Recycle(old);
+                RenderAndPush(false);
+            }));
+        }
+        catch { bmp.Dispose(); }
     }
 
     public static void BoxBlurInPlace(Bitmap bmp, int r)
@@ -2027,71 +1586,121 @@ public class FrostDockForm : Form
     private void RenderAndPush(bool refreshBg)
     {
         if (hiddenByFullScreen) return;
-        lastBgCapture = DateTime.Now;
         int w = Width, h = Height;
-        if (bgCache == null || bgCache.Width != w || bgCache.Height != h || (refreshBg && (DateTime.Now - lastBgRefresh).TotalMilliseconds > 450))
+        if (refreshBg) RequestBackgroundRefresh(w, h);
+
+        EnsureCanvas(w, h);
+        Graphics g = canvasG;
+
+        float pad = shadowPad;
+        float cardX = pad;
+        float cardY = pad;
+        float cardW = w - 2f * pad;
+        float cardHpx = cardH > 0f ? cardH : (h - 2f * pad);
+        float cardBottom = cardY + cardHpx;
+        float ckScale = cardHpx / 86f;
+
+        if (pad > 0f) DrawShadow(g, cardX, cardY, cardW, cardHpx);
+
+        using (GraphicsPath path = RoundedPath(new RectangleF(cardX, cardY, cardW, cardHpx), CornerRadius * lastK))
         {
-            if (bgCache != null) bgCache.Dispose();
-            bgCache = CaptureBackgroundBlurred(w, h, 14);
-            lastBgRefresh = DateTime.Now;
+            g.SetClip(path);
+            if (bgCache != null) g.DrawImageUnscaled(bgCache, 0, 0);
+
+            Color tint = isLight ? Color.FromArgb(tintAlphaLight, 246, 247, 252) : Color.FromArgb(tintAlphaDark, 28, 28, 34);
+            using (Brush tb = new SolidBrush(tint))
+                g.FillRectangle(tb, 0, 0, w, h);
+
+            using (Pen hp = new Pen(isLight ? Color.FromArgb(170, 255, 255, 255) : Color.FromArgb(80, 255, 255, 255), 2f))
+                g.DrawPath(hp, path);
         }
-        using (Bitmap canvas = new Bitmap(w, h, PixelFormat.Format32bppPArgb))
+        g.ResetClip();
+
+        bool showSep = pinned.Count > 0 && entries.Count > pinned.Count;
+        for (int i = 0; i < entries.Count; i++)
         {
-            using (Graphics g = Graphics.FromImage(canvas))
+            DockEntry d = entries[i];
+            if (showSep && i == pinned.Count - 1)
             {
-                g.Clear(Color.Transparent);
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-
-                                float cardTop = h - 86f * (Height / 96f);
-                float ckScale = Height / 96f;
-                using (GraphicsPath path = RoundedPath(new RectangleF(0f, cardTop, w, 86f * ckScale), CornerRadius * ckScale))
-                {
-                    g.SetClip(path);
-                    g.DrawImageUnscaled(bgCache, 0, 0);
-
-                    Color tint = isLight ? Color.FromArgb(95, 246, 247, 252) : Color.FromArgb(115, 28, 28, 34);
-                    using (Brush tb = new SolidBrush(tint))
-                        g.FillRectangle(tb, 0, 0, w, h);
-
-                    using (Pen hp = new Pen(isLight ? Color.FromArgb(170, 255, 255, 255) : Color.FromArgb(80, 255, 255, 255), 2f))
-                        g.DrawPath(hp, path);
-                }
-                g.ResetClip();
-
-                bool showSep = pinned.Count > 0 && entries.Count > pinned.Count;
-                for (int i = 0; i < entries.Count; i++)
-                {
-                    DockEntry d = entries[i];
-                    if (showSep && i == pinned.Count - 1)
-                    {
-                        float sepX = d.CurLeft + d.CurSize + Spacing / 2f + (SepSlot - Spacing) / 2f;
-                        using (Pen sp = new Pen(isLight ? Color.FromArgb(95, 60, 65, 80) : Color.FromArgb(95, 230, 230, 240), 1.5f))
-                            g.DrawLine(sp, sepX, h - 64f * ckScale, sepX, h - 18f * ckScale);
-                    }
-
-                    int size = (int)Math.Round(d.CurSize);
-                    int cx = (int)Math.Round(d.CurLeft + d.CurSize / 2f);
-                    float bo = 0f;
-                    if (d.BounceTime > 0f)
-                        bo = -(float)Math.Abs(Math.Sin(d.BounceTime * 8.5)) * 11f * lastK * (1f - d.BounceTime / 0.72f);
-                    int x = cx - size / 2;
-                    int iconBottom = (int)Math.Round(h - 22f * ckScale) + (int)Math.Round(bo); // 固定下边缘基线，只往上放大
-                    int y = iconBottom - size;
-
-                    if (d.Icon != null) g.DrawImage(d.Icon, x, y, size, size);
-
-                    if (d.IsRunning)
-                    {
-                        using (Brush dot = new SolidBrush(isLight ? Color.FromArgb(195, 45, 48, 55) : Color.FromArgb(220, 240, 240, 245)))
-                            g.FillEllipse(dot, cx - 2f * ckScale, h - 19f * ckScale, 4f * ckScale, 4f * ckScale);
-                    }
-
-                }
+                float sepX = d.CurLeft + d.CurSize + Spacing / 2f + (SepSlot - Spacing) / 2f;
+                using (Pen sp = new Pen(isLight ? Color.FromArgb(95, 60, 65, 80) : Color.FromArgb(95, 230, 230, 240), 1.5f))
+                    g.DrawLine(sp, sepX, cardBottom - 64f * ckScale, sepX, cardBottom - 18f * ckScale);
             }
 
-            PushLayeredBitmap(canvas);
+            int size = (int)Math.Round(d.CurSize);
+            int cx = (int)Math.Round(d.CurLeft + d.CurSize / 2f);
+            float bo = 0f;
+            if (d.BounceTime > 0f)
+                bo = -(float)Math.Abs(Math.Sin(d.BounceTime * 8.5)) * 11f * lastK * (1f - d.BounceTime / 0.72f);
+            int x = cx - size / 2;
+            int iconBottom = (int)Math.Round(cardBottom - 22f * ckScale) + (int)Math.Round(bo); // 固定下边缘基线，只往上放大
+            int y = iconBottom - size;
+
+            Bitmap ic = GetScaledIcon(d, size);
+            if (ic != null) g.DrawImageUnscaled(ic, x, y);
+
+            if (d.IsRunning)
+            {
+                using (Brush dot = new SolidBrush(isLight ? Color.FromArgb(195, 45, 48, 55) : Color.FromArgb(220, 240, 240, 245)))
+                    g.FillEllipse(dot, cx - 2f * ckScale, cardBottom - 19f * ckScale, 4f * ckScale, 4f * ckScale);
+            }
         }
+
+        PushLayeredBitmap(canvasBmp);
+    }
+
+    /// <summary>复用的合成画布，避免每帧新建位图与 Graphics。</summary>
+    private void EnsureCanvas(int w, int h)
+    {
+        if (canvasBmp != null && canvasG != null && canvasBmp.Width == w && canvasBmp.Height == h) return;
+        if (canvasG != null) { canvasG.Dispose(); canvasG = null; }
+        if (canvasBmp != null) { canvasBmp.Dispose(); canvasBmp = null; }
+        canvasBmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+        canvasG = Graphics.FromImage(canvasBmp);
+        canvasG.CompositingMode = CompositingMode.SourceOver;
+    }
+
+    /// <summary>克制的接触投影：层数少、透明度低，并整体下沉，避免在卡片四周形成生硬的黑描边。</summary>
+    private void DrawShadow(Graphics g, float cardX, float cardY, float cardW, float cardH)
+    {
+        float pad = shadowPad;
+        if (pad <= 0f) return;
+        int layers = 5;
+        int baseAlpha = isLight ? 11 : 20;
+        for (int i = layers; i >= 1; i--)
+        {
+            float t = i / (float)layers;          // 1 = 最外层
+            float grow = pad * t;
+            float dy = pad * 0.55f * t;          // 向下偏，顶部与两侧不压边
+            int alpha = (int)(baseAlpha * (1.02f - t) / layers * 2.4f);
+            if (alpha <= 0) continue;
+            using (GraphicsPath p = RoundedPath(new RectangleF(cardX - grow, cardY - grow + dy, cardW + grow * 2f, cardH + grow * 2f), CornerRadius * lastK + grow))
+            using (Brush b = new SolidBrush(Color.FromArgb(alpha, 0, 0, 0)))
+                g.FillPath(b, p);
+        }
+    }
+
+    /// <summary>图标按目标尺寸缓存，避免每帧做一次高质量缩放。</summary>
+    private Bitmap GetScaledIcon(DockEntry d, int size)
+    {
+        if (d.Icon == null || size <= 0) return null;
+        Bitmap cached;
+        if (d.Scaled != null && d.Scaled.TryGetValue(size, out cached) && cached != null) return cached;
+        if (d.Scaled == null) d.Scaled = new Dictionary<int, Bitmap>();
+        if (d.Scaled.Count > 24)
+        {
+            foreach (KeyValuePair<int, Bitmap> kv in d.Scaled) if (kv.Value != null) kv.Value.Dispose();
+            d.Scaled.Clear();
+        }
+        Bitmap nb = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using (Graphics gg = Graphics.FromImage(nb))
+        {
+            gg.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            gg.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            gg.DrawImage(d.Icon, new Rectangle(0, 0, size, size));
+        }
+        d.Scaled[size] = nb;
+        return nb;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -2105,34 +1714,35 @@ public class FrostDockForm : Form
     private void PushLayeredBitmap(Bitmap bmp)
     {
         int w = bmp.Width, h = bmp.Height;
+        if (screenDc == IntPtr.Zero) screenDc = GetDC(IntPtr.Zero);
+        if (screenDc == IntPtr.Zero) return;
+        if (memDc == IntPtr.Zero) memDc = CreateCompatibleDC(screenDc);
+        if (memDc == IntPtr.Zero) return;
+
+        if (dibBmp == IntPtr.Zero || dibW != w || dibH != h)
+        {
+            if (dibBmp != IntPtr.Zero) { DeleteObject(dibBmp); dibBmp = IntPtr.Zero; }
+            dibW = w; dibH = h;
+            BITMAPINFOHEADER bmi = new BITMAPINFOHEADER();
+            bmi.biSize = 40; bmi.biWidth = w; bmi.biHeight = -h;
+            bmi.biPlanes = 1; bmi.biBitCount = 32; bmi.biCompression = 0;
+            dibBmp = CreateDIBSection(screenDc, ref bmi, 0, out dibBits, IntPtr.Zero, 0);
+            if (dibBmp == IntPtr.Zero || dibBits == IntPtr.Zero) return;
+            SelectObject(memDc, dibBmp);
+        }
+
         BitmapData bd = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
         int byteCount = bd.Stride * h;
-        byte[] pixels = new byte[byteCount];
-        Marshal.Copy(bd.Scan0, pixels, 0, byteCount);
+        if (pixelBuf == null || pixelBuf.Length < byteCount) pixelBuf = new byte[byteCount];
+        Marshal.Copy(bd.Scan0, pixelBuf, 0, byteCount);
+        Marshal.Copy(pixelBuf, 0, dibBits, byteCount); // 复用的像素缓冲，避免每帧分配
         bmp.UnlockBits(bd);
 
-        IntPtr screenDc = GetDC(IntPtr.Zero);
-        IntPtr memDc = CreateCompatibleDC(screenDc);
-        BITMAPINFOHEADER bmi = new BITMAPINFOHEADER();
-        bmi.biSize = 40; bmi.biWidth = w; bmi.biHeight = -h;
-        bmi.biPlanes = 1; bmi.biBitCount = 32; bmi.biCompression = 0;
-        IntPtr bitsPtr;
-        IntPtr hBmp = CreateDIBSection(screenDc, ref bmi, 0, out bitsPtr, IntPtr.Zero, 0);
-        if (hBmp == IntPtr.Zero || bitsPtr == IntPtr.Zero) return;
-        Marshal.Copy(pixels, 0, bitsPtr, byteCount);
-
-        IntPtr oldBmp = SelectObject(memDc, hBmp);
         POINT loc = new POINT { X = Left, Y = Top };
         SIZE sz = new SIZE { cx = w, cy = h };
         POINT src = new POINT { X = 0, Y = 0 };
         BLENDFUNCTION blend = new BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
-
-        bool ok = UpdateLayeredWindow(Handle, screenDc, ref loc, ref sz, memDc, ref src, 0, ref blend, 2);
-
-        SelectObject(memDc, oldBmp);
-        DeleteObject(hBmp);
-        DeleteDC(memDc);
-        ReleaseDC(IntPtr.Zero, screenDc);
+        UpdateLayeredWindow(Handle, screenDc, ref loc, ref sz, memDc, ref src, 0, ref blend, 2);
     }
 
     private static GraphicsPath RoundedPath(RectangleF bounds, float radius)
@@ -2175,6 +1785,13 @@ public class FrostDockForm : Form
                     case "cornerRadius": if (float.TryParse(v, out fv) && fv >= 4 && fv <= 48) CornerRadius = fv; break;
                     case "bottomGap": if (int.TryParse(v, out iv) && iv >= 0 && iv <= 80) rawBottomGap = iv; break;
                     case "hidemax": if (int.TryParse(v, out iv)) hideOnMaximized = (iv != 0); break;
+                    case "blurPreset": if (int.TryParse(v, out iv)) blurPreset = Math.Max(0, Math.Min(BlurPresetNames.Length - 1, iv)); break;
+                    case "blurRadius": if (int.TryParse(v, out iv) && iv >= 0 && iv <= 60) rawBlurRadius = iv; break;
+                    case "blurPasses": if (int.TryParse(v, out iv) && iv >= 0 && iv <= 6) rawBlurPasses = iv; break;
+                    case "tintLight": if (int.TryParse(v, out iv) && iv >= 0 && iv <= 220) tintAlphaLight = iv; break;
+                    case "tintDark": if (int.TryParse(v, out iv) && iv >= 0 && iv <= 220) tintAlphaDark = iv; break;
+                    case "shadow": if (int.TryParse(v, out iv)) shadowEnabled = (iv != 0); break;
+                    case "shadowPad": if (float.TryParse(v, out fv) && fv >= 0 && fv <= 32) rawShadowPad = fv; break;
                 }
             }
         }
@@ -2186,8 +1803,10 @@ public class FrostDockForm : Form
         try
         {
             string content = string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "themeMode={0}\nbaseSize={1}\nspacing={2}\nsepSlot={3}\ncornerRadius={4}\nbottomGap={5}\nhidemax={6}\n",
-                themeMode, rawBaseSize, rawSpacing, rawSepSlot, CornerRadius, rawBottomGap, hideOnMaximized ? 1 : 0);
+                "themeMode={0}\nbaseSize={1}\nspacing={2}\nsepSlot={3}\ncornerRadius={4}\nbottomGap={5}\nhidemax={6}\n" +
+                "blurPreset={7}\nblurRadius={8}\nblurPasses={9}\ntintLight={10}\ntintDark={11}\nshadow={12}\nshadowPad={13}\n",
+                themeMode, rawBaseSize, rawSpacing, rawSepSlot, CornerRadius, rawBottomGap, hideOnMaximized ? 1 : 0,
+                blurPreset, rawBlurRadius, rawBlurPasses, tintAlphaLight, tintAlphaDark, shadowEnabled ? 1 : 0, rawShadowPad);
             System.IO.File.WriteAllText(SettingsPath(), content, Encoding.UTF8);
         }
         catch { }
@@ -2240,6 +1859,12 @@ public class FrostDockForm : Form
     {
         if (IsHandleCreated) M32.UnregisterHotKey(Handle, 1001);
         if (bgCache != null) { bgCache.Dispose(); bgCache = null; }
+        if (blurEngine != null) { blurEngine.Blurred -= OnBackgroundBlurred; blurEngine.Dispose(); blurEngine = null; }
+        if (canvasG != null) { canvasG.Dispose(); canvasG = null; }
+        if (canvasBmp != null) { canvasBmp.Dispose(); canvasBmp = null; }
+        if (dibBmp != IntPtr.Zero) { DeleteObject(dibBmp); dibBmp = IntPtr.Zero; }
+        if (memDc != IntPtr.Zero) { DeleteDC(memDc); memDc = IntPtr.Zero; }
+        if (screenDc != IntPtr.Zero) { ReleaseDC(IntPtr.Zero, screenDc); screenDc = IntPtr.Zero; }
         if (toolbox != null) toolbox.Close();
         tickTimer.Stop();
         syncTimer.Stop();

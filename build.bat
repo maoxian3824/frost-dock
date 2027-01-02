@@ -14,7 +14,7 @@ if not exist "%OUT%" mkdir "%OUT%"
 echo [1/2] Compiling FrostDock.exe ...
 set "ICONARG="
 if exist "%ROOT%assets\FrostDock.ico" set "ICONARG=/win32icon:"%ROOT%assets\FrostDock.ico""
-"%CSC%" /target:winexe /nologo /optimize %ICONARG% /reference:System.dll,System.Drawing.dll,System.Windows.Forms.dll /out:"%OUT%\FrostDock.exe" "%ROOT%src\FrostDock.cs"
+"%CSC%" /target:winexe /nologo /optimize %ICONARG% /reference:System.dll,System.Drawing.dll,System.Windows.Forms.dll /out:"%OUT%\FrostDock.exe" "%ROOT%src\M32.cs" "%ROOT%src\MacIconFactory.cs" "%ROOT%src\DockModel.cs" "%ROOT%src\BlurEngine.cs" "%ROOT%src\ToolboxForm.cs" "%ROOT%src\FrostDockForm.cs"
 if errorlevel 1 exit /b 1
 
 echo [2/2] Compiling ClockWidget.exe ...

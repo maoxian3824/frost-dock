@@ -8,6 +8,10 @@
 
 ---
 
+![FrostDock 演示](assets/FrostDock_Stage_HD.gif)
+
+[▶ 观看完整 1080P 宣传片（含配乐）](https://github.com/maoxian3824/frost-dock/releases/latest) · [▶ Watch 1080p demo video](https://github.com/maoxian3824/frost-dock/releases/latest)
+
 ## 中文
 
 纯原生 C# WinForms（零第三方 NuGet 依赖）实现的 Windows 11 Mac 风格桌面增强套件，包含：
@@ -47,7 +51,7 @@
 | 左键拖动时钟卡片 | 移动时钟位置（自动保存） |
 | 右键点击时钟卡片 | 切换模拟/数字、主题、置顶、最大化自动隐藏、热键提示、移回右上角、退出时钟 |
 
-### 自定义固定图标（v1.2.0-preview 新增）
+### 自定义固定图标（v1.2.0）
 
 - **添加固定**：把 `.exe` 或 `.lnk` 快捷方式直接拖到 Dock 上松手；或右键 Dock → “添加固定图标…” 选择程序（可多选）；或右键竖线后的运行窗口图标 → “固定到 Dock”。
 - **取消固定**：右键任意非工具箱的固定图标 → “取消固定此图标”（内置图标删掉后重启也不会恢复，工具箱不可删）。
@@ -139,7 +143,7 @@ Grab the latest archive from [Releases](https://github.com/maoxian3824/frost-doc
 | Left-drag clock card | Move clock position (saved automatically) |
 | Right-click clock card | Switch analog/digital, theme, topmost, hide-on-maximized, move to top-right, quit |
 
-### Custom Pinned Icons (New in v1.2.0-preview)
+### Custom Pinned Icons (v1.2.0)
 
 - **Pin**: Drag & drop any `.exe` or `.lnk` shortcut onto the Dock; or right-click the Dock and choose “添加固定图标…” to pick executables/shortcuts; or right-click a running unpinned icon after the separator and choose “固定到 Dock”.
 - **Unpin**: Right-click any pinned icon (except the Toolbox) and choose “取消固定此图标”. Removed built-in icons stay removed across restarts.
