@@ -126,7 +126,7 @@ public class WeatherWidgetForm : Form
         refreshTimer = new Timer { Interval = 60000 };
         refreshTimer.Tick += delegate
         {
-            if (DateTime.Now - lastFetchOk >= TimeSpan.FromMinutes(15)) FetchWeatherAsync(false);
+            if (DateTime.Now - lastFetchOk >= TimeSpan.FromMinutes(1)) FetchWeatherAsync(false);
         };
         refreshTimer.Start();
 
